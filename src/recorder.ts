@@ -1,5 +1,5 @@
 import type { Listener } from './audio';
-import { agrees, hitName, SEQUENCE, takeFile, toPcm, type Store, type Take } from './recordings';
+import { agrees, hitName, MAX_ROUNDS, sequence, takeFile, toPcm, type Store, type Take } from './recordings';
 import { sameHit, type Hit } from './harp';
 
 export type Phase = 'off' | 'listening' | 'right' | 'room' | 'saving' | 'unsaved' | 'done';
@@ -13,6 +13,9 @@ const KEEP = 4000; // sound kept in memory, so a missed note can be saved and ch
 export class Recorder {
   phase: Phase = 'off';
   at = 0;
+  /** Rounds started today. */
+  rounds = 1;
+  private sequence = sequence(1);
   progress = 0;
   /** The last wrong note, shown until the next try. */
   wrong: Hit | null = null;
@@ -31,22 +34,27 @@ export class Recorder {
   private pending: Take | null = null;
 
   constructor(private listener: Pick<Listener, 'rate' | 'hit' | 'sounding' | 'settings'>, readonly store: Pick<Store, 'takes' | 'put' | 'miss'>, readonly session: string) {}
-  get slot() { return SEQUENCE[this.at]; }
+  get slot() { return this.sequence[this.at]; }
   get item() { return this.slot.item; }
   /** This part of the test, such as the 20 single notes. */
-  get part() { return SEQUENCE.filter((s) => s.part === this.slot.part); }
-  has(i: number) { const s = SEQUENCE[i]; return this.store.takes.has(takeFile(this.session, s.item.id, s.take)); }
+  get part() { return this.sequence.filter((s) => s.part === this.slot.part); }
+  has(i: number) { const s = this.sequence[i]; return this.store.takes.has(takeFile(this.session, s.item.id, s.take)); }
 
   /** Carries on from the first note that is not saved yet. */
   open() {
-    const i = SEQUENCE.findIndex((_, k) => !this.has(k));
+    const today = [...this.store.takes.values()].filter((t) => t.session === this.session).map((t) => t.take);
+    this.setRounds(Math.max(1, this.rounds, ...today));
+    const i = this.sequence.findIndex((_, k) => !this.has(k));
     if (i < 0) { this.phase = 'done'; return; }
     this.go(i);
   }
+  /** Adds one more round, starting at the first note. Rounds already saved are kept. */
+  newRound() { if (this.phase === 'done' && this.rounds < MAX_ROUNDS) { this.setRounds(this.rounds + 1); this.open(); } }
+  private setRounds(n: number) { this.rounds = n; this.sequence = sequence(n); }
   close() { this.phase = 'off'; this.buffer = []; }
   move(step: number) {
     if (this.phase === 'listening' && step > 0) this.saveMiss('skipped');
-    this.go(Math.max(0, Math.min(SEQUENCE.length - 1, this.at + step)));
+    this.go(Math.max(0, Math.min(this.sequence.length - 1, this.at + step)));
   }
   private go(i: number) {
     this.at = i; this.phase = 'listening'; this.tries = 0; this.wrong = null; this.pending = null;
@@ -119,7 +127,7 @@ export class Recorder {
   async retrySave() { if (this.pending) { this.phase = 'saving'; await this.save(this.pending); } }
 
   private next() {
-    const later = SEQUENCE.findIndex((_, k) => k > this.at && !this.has(k));
+    const later = this.sequence.findIndex((_, k) => k > this.at && !this.has(k));
     if (later >= 0) this.go(later); else this.open();
   }
 }

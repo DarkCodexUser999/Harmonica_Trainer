@@ -3,7 +3,7 @@ import './style.css';
 import { Listener } from './audio';
 import { breathWord, isSharedG, SHARED_G, type Breath, type Hit } from './harp';
 import { Lesson, matches } from './lesson';
-import { Store, TAKES } from './recordings';
+import { MAX_ROUNDS, Store } from './recordings';
 import { Recorder } from './recorder';
 import { Player } from './player';
 import { Flow } from './flow';
@@ -116,14 +116,14 @@ function drawRecorder() {
   const r = recorder, { phase, item } = r, hit = item.hit, done = phase === 'done';
   const place = r.part.indexOf(r.slot) + 1, short = `${r.slot.kind}: ${place} of ${r.part.length}`;
   put($('recTitle'), 'Test my notes');
-  put($('recNow'), done ? '<span class="done-ink">All done for today</span>'
-    : `${hit ? bigHit(hit) : `<b class="words">${item.title}</b>`}<span class="then">${short}${r.slot.take > 1 ? `, round ${r.slot.take} of ${TAKES}` : ''}</span>`);
+  put($('recNow'), done ? `<span class="done-ink">Round ${r.rounds} is done</span>`
+    : `${hit ? bigHit(hit) : `<b class="words">${item.title}</b>`}<span class="then">${short}${r.slot.take > 1 ? `, round ${r.slot.take}` : ''}</span>`);
   $('recHold').firstElementChild!.setAttribute('style', `transform:scaleX(${(phase === 'right' ? 1 : r.progress).toFixed(2)})`);
   put($('recHarp'), harp((x) => (hit?.holes.includes(x) && !done ? { c: hit.breath, tag: hit.breath === 'blow' ? 'out' : 'in' } : {})));
   let kind = '', msg = '';
   if (!store.ready) msg = 'This needs the helper. Close this page and double-click Start Harmonica.';
   else if (!stream) msg = 'Turn on your camera and mic first.';
-  else if (done) msg = 'Tell Claude in the project chat that the test is done.';
+  else if (done) msg = 'Everything is saved. To play more, start a new round. It begins at the first note.';
   else if (phase === 'unsaved') { kind = 'miss'; msg = 'That could not be saved. Check that your drive is plugged in and has space, then press Save again.'; }
   else if (phase === 'right' || phase === 'saving') { kind = 'good'; msg = hit ? 'Right! Next one coming up.' : 'Saved.'; }
   else if (!hit) msg = phase === 'room' ? 'Recording…' : item.tip;
@@ -134,7 +134,7 @@ function drawRecorder() {
   cls($('recMsg'), kind);
   put($('recMsg'), msg);
   const b = (act: string, text: string, main = false, off = false) => `<button data-act="${act}"${main ? ' class="main"' : ''}${off ? ' disabled' : ''}>${text}</button>`;
-  put($('recBtns'), !stream || !store.ready || done ? '' :
+  put($('recBtns'), !stream || !store.ready ? '' : done ? (r.rounds < MAX_ROUNDS ? b('round', `Start round ${r.rounds + 1}`, true) : '') :
     (phase === 'unsaved' ? b('save', 'Save again', true) : !hit && phase === 'listening' ? b('room', 'Start', true) : '') + b('back', 'Back', false, r.at === 0) + b('next', 'Next', phase !== 'unsaved' && !!hit));
   $<HTMLButtonElement>('save').disabled = !store.takes.size;
 }
@@ -311,6 +311,7 @@ $('recBtns').onclick = (e) => {
   const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act;
   if (act === 'room') recorder.startRoom(performance.now());
   if (act === 'save') void recorder.retrySave();
+  if (act === 'round') recorder.newRound();
   if (act === 'back') recorder.move(-1);
   if (act === 'next') recorder.move(1);
 };

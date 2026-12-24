@@ -104,3 +104,4 @@ The model is slightly ahead, mostly because it goes blank less often. Neither li
 - **Amazing Grace** is new. It is old enough for anyone to use. Newer songs are still under copyright, so their notes are not in this repository.
 - **The model was overfitting.** F1 was 99.7% on the harmonica it learned from and 64.2% on others. With more harmonicas in the training it reached 92.4% on ones it had not heard. All numbers are in [MODEL.md](MODEL.md).
 - Playing along was tested only with computer-made notes.
+- **Test my notes** now stops after each round and offers another, up to nine in one day. Every round is kept.

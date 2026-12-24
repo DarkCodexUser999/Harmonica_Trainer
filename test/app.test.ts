@@ -5,7 +5,7 @@ import { parseSong, SONGS, tricky } from '../src/songs';
 import { LAYOUT } from '../src/harp';
 import type { Hit } from '../src/harp';
 (globalThis as { window?: unknown }).window ??= {};
-const { ITEMS, SEQUENCE, toPcm, wav } = await import('../src/recordings');
+const { ITEMS, sequence, toPcm, wav } = await import('../src/recordings');
 const { Recorder } = await import('../src/recorder');
 import type { Meta, Take } from '../src/recordings';
 import { chord, tone } from './tones';
@@ -81,8 +81,17 @@ describe('note test', () => {
     store.fail = true; await play(null, 100); await play(hit([1], 'blow'), 1300); expect(r.phase).toBe('unsaved');
     store.fail = false; await r.retrySave(); expect(saved.length).toBe(1); expect(r.phase).toBe('right');
   });
+  test('a new round starts at the first note and keeps the earlier rounds', async () => {
+    const { r, store, saved, play } = setup();
+    for (const x of sequence(3)) { const file = `2026-01-01/${x.item.id}_take${x.take}.wav`; store.takes.set(file, { file, session: '2026-01-01', take: x.take } as Meta); }
+    r.open(); expect(r.phase).toBe('done'); expect(r.rounds).toBe(3);
+    r.newRound(); expect([want(r), r.slot.take, r.phase]).toEqual(['blow_1', 4, 'listening']);
+    await play(null, 100); await play(hit([1], 'blow'), 1300);
+    expect(saved.map((t) => t.file)).toEqual(['2026-01-01/blow_1_take4.wav']); expect(store.takes.size).toBe(124);
+    r.open(); expect([want(r), r.slot.take]).toEqual(['draw_1', 4]); // carries on after a break
+  });
   test('every take in the plan has its own place', () => {
-    expect(SEQUENCE.length).toBe(123); expect(SEQUENCE.slice(0, 20).every((s) => s.item.hit?.holes.length === 1 && s.take === 1)).toBe(true);
+    expect(sequence(1).length).toBe(41); expect(sequence(3).length).toBe(123); expect(sequence(3).slice(0, 20).every((s) => s.item.hit?.holes.length === 1 && s.take === 1)).toBe(true);
   });
 });
 

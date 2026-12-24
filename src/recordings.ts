@@ -2,7 +2,8 @@ import { zipSync, strToU8 } from 'fflate';
 import { isSharedG, sameHit, type Breath, type Hit } from './harp';
 
 export interface Item { id: string; hit: Hit | null; title: string; tip: string }
-export const TAKES = 3;
+/** The most rounds in one day. The helper only accepts one digit in a file name. */
+export const MAX_ROUNDS = 9;
 
 const breaths: Breath[] = ['blow', 'draw'];
 export const ITEMS: Item[] = [
@@ -18,10 +19,10 @@ export const ITEMS: Item[] = [
   }))),
 ];
 
-/** Three rounds of single notes, then two holes together, then room sounds. */
+/** A round is single notes, then two holes together, then room sounds. */
 export const PARTS = ['Single notes', 'Two holes together', 'Room sounds'];
 const partOf = (i: Item) => (!i.hit ? 2 : i.hit.holes.length - 1);
-export const SEQUENCE = Array.from({ length: TAKES }, (_, t) => [0, 1, 2].flatMap((p) =>
+export const sequence = (rounds: number) => Array.from({ length: rounds }, (_, t) => [0, 1, 2].flatMap((p) =>
   ITEMS.filter((i) => partOf(i) === p).map((item) => ({ item, take: t + 1, kind: PARTS[p], part: `${t}.${p}` })))).flat();
 
 export interface Meta { file: string; session: string; item: string; take: number; rate: number; heard: string; agreed: boolean; tries?: number; noiseSuppression?: boolean; echoCancellation?: boolean | string }
