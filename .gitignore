@@ -1,0 +1,8 @@
+node_modules/
+dist/
+release/
+Recordings/
+*.wav
+*.zip
+.DS_Store
+._*

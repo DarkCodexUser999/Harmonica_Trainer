@@ -1,0 +1,24 @@
+{
+  "name": "harmonica-trainer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node pack.mjs",
+    "start": "npm run build && node 'release/Harmonica Trainer/app/helper.mjs'",
+    "test": "vitest run",
+    "check": "node e2e.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^6.4.6",
+    "vitest": "^3.2.7"
+  },
+  "dependencies": {
+    "@fontsource-variable/outfit": "^5.3.1",
+    "fflate": "^0.8.4"
+  }
+}
