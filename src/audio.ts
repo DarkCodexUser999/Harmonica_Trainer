@@ -1,0 +1,81 @@
+import { detect, FRAME, spectrum, Steady, type Detection } from './detect';
+
+/** Listens to one microphone and turns it into steady hole detections. */
+export class Listener {
+  rate = 48000;
+  level = 0;
+  noiseRms = 0.002;
+  hit: Detection | null = null;
+  calibrating = false;
+  settings: MediaTrackSettings = {};
+  onChunk: (x: Float32Array, now: number) => void = () => {};
+  private ctx: AudioContext | null = null;
+  private source: MediaStreamAudioSourceNode | null = null;
+  private tap: AudioWorkletNode | null = null;
+  private recent = new Float32Array(FRAME);
+  private noise: Float32Array | null = null;
+  private room: { sum: Float32Array; rms: number; n: number; until: number } | null = null;
+  private steady = new Steady();
+
+  /** Safari only lets sound start from a click, so call this directly in the click. */
+  wake() {
+    this.ctx ??= new AudioContext();
+    void this.ctx.resume();
+  }
+
+  async connect(stream: MediaStream) {
+    this.wake();
+    const ctx = this.ctx!;
+    if (!this.tap) {
+      await ctx.audioWorklet.addModule('tap.js');
+      this.tap = new AudioWorkletNode(ctx, 'tap', { numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
+      this.tap.port.onmessage = (e: MessageEvent<Float32Array>) => this.take(e.data);
+      // Its output is silent. Being connected keeps every browser calling it.
+      this.tap.connect(ctx.destination);
+      this.rate = ctx.sampleRate;
+      // Safari pauses sound after a call or sleep.
+      ctx.onstatechange = () => { if (ctx.state !== 'running') void ctx.resume(); };
+    }
+    this.source?.disconnect();
+    this.source = ctx.createMediaStreamSource(stream);
+    this.source.connect(this.tap);
+    this.settings = stream.getAudioTracks()[0].getSettings();
+    this.calibrate();
+  }
+
+  /** Learns the quiet room for a second and a half. */
+  calibrate() {
+    this.noise = null;
+    this.calibrating = true;
+    this.room = { sum: new Float32Array(FRAME), rms: 0, n: 0, until: performance.now() + 1500 };
+  }
+
+  private take(x: Float32Array) {
+    const now = performance.now();
+    this.recent.copyWithin(0, x.length);
+    this.recent.set(x, FRAME - x.length);
+    let e = 0;
+    for (const v of x) e += v * v;
+    this.level = Math.sqrt(e / x.length);
+    const mag = spectrum(this.recent);
+    if (this.room) this.learn(mag, now);
+    else this.hit = this.steady.push(detect(mag, this.rate, this.noise), now);
+    this.onChunk(x, now);
+  }
+
+  private learn(mag: Float32Array, now: number) {
+    const r = this.room!;
+    // Someone already playing must not become part of the "room".
+    if (!detect(mag, this.rate)) {
+      for (let k = 0; k < mag.length; k++) r.sum[k] += mag[k];
+      r.rms += this.level; r.n++;
+    }
+    if (now < r.until) return;
+    if (r.n > 5) {
+      this.noise = r.sum.map((v) => v / r.n);
+      this.noiseRms = r.rms / r.n;
+    }
+    this.room = null;
+    this.calibrating = false;
+  }
+}

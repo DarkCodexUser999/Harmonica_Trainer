@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Harmonica trainer</title>
+</head>
+<body>
+<main>
+  <section id="stage" aria-label="Your live video">
+    <video id="video" muted playsinline></video>
+    <div id="start">
+      <h1>Harmonica trainer</h1>
+      <p id="startText">Play, and see which holes you're really hitting. Your video and sound stay on this Mac.</p>
+      <button id="startBtn" class="main">Turn on camera and mic</button>
+    </div>
+    <div id="pill" hidden>
+      <span>Harmonica only</span><span id="meter"><i></i></span>
+      <button id="recheck">Re-check room noise</button>
+      <select id="mic" aria-label="Microphone" hidden></select>
+    </div>
+    <p id="notice" role="status" hidden></p>
+  </section>
+  <div id="side">
+    <section class="panel">
+      <h2>You're playing</h2>
+      <div id="live" class="harp"></div>
+      <div class="lamps"><div id="lampBlow" class="lamp blow"></div><div id="lampDraw" class="lamp draw"></div></div>
+      <div id="card"><strong></strong><span></span><small></small></div>
+    </section>
+    <section class="panel" id="learn">
+      <div class="row"><h2>Play next</h2><div class="tools"><select id="song" aria-label="Song or practice"></select><button id="toRecord">Record sounds</button></div></div>
+      <div id="now"></div>
+      <div id="hold"><i></i></div>
+      <div id="guide" class="harp"></div>
+      <div id="track"></div>
+    </section>
+    <section class="panel" id="record" hidden>
+      <div class="row"><h2 id="recTitle"></h2><div class="tools"><button id="save">Make one zip</button><button id="toLearn">Back to playing</button></div></div>
+      <div id="recNow"></div>
+      <div id="recHarp" class="harp"></div>
+      <p id="recMsg" role="status"></p>
+      <div id="recBtns" class="tools"></div>
+    </section>
+  </div>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
