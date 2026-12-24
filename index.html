@@ -29,7 +29,13 @@
       <div id="card"><strong></strong><span></span><small></small></div>
     </section>
     <section class="panel" id="learn">
-      <div class="row"><h2>Play next</h2><div class="tools"><select id="song" aria-label="Song or practice"></select><button id="hear">Hear it</button><button id="toRecord">Test my notes</button></div></div>
+      <div class="row" id="learnBar"><h2 id="learnTitle">Play next</h2><div class="tools" id="learnTools"><select id="song" aria-label="Song or practice"></select><button id="hear">Hear line</button><button id="play">Play song</button><button id="toRecord">Test my notes</button></div>
+        <div id="flowBar" class="tools" hidden>
+        <button id="sound" aria-pressed="true">Sound on</button>
+        <select id="speed" aria-label="Speed"><option value="0.9">Slow</option><option value="0.62" selected>Normal</option><option value="0.45">Fast</option></select>
+        <button id="stop" class="main">Stop</button>
+      </div></div>
+      <canvas id="flow" role="img" aria-label="Notes flowing towards the harmonica" hidden></canvas>
       <div id="now"></div>
       <div id="hold"><i></i></div>
       <div id="guide" class="harp"></div>
@@ -44,6 +50,16 @@
     </section>
   </div>
 </main>
+<dialog id="addSong" aria-labelledby="addTitle">
+  <form method="dialog">
+    <h2 id="addTitle">Add a song</h2>
+    <label>Name <input id="addName" maxlength="50" required></label>
+    <label>Notes, one line of the song per row <textarea id="addNotes" rows="7" required placeholder="4 -4 5 5 -5 6"></textarea></label>
+    <p>Type hole numbers (4 is blow, -4 is draw), sargam (S R G) or letters (C D E). Add :2 to hold a note for 2 beats. For sargam, put . before a low note and ' after a high one.</p>
+    <p id="addMsg" role="alert"></p>
+    <div class="tools"><button id="addSave" class="main" value="save">Save song</button><button type="button" id="addCancel">Cancel</button></div>
+  </form>
+</dialog>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

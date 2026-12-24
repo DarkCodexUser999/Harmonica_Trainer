@@ -9,7 +9,8 @@
 - [x] Three full rounds of Test my notes: 114 notes and 9 room sounds
 - [x] Stage 3, day one: every hole recorded, three rounds
 - [ ] Stage 3, day two: one more round on another day
-- [ ] Stage 4: train a small model on day one, and keep it only if it beats the current detector on day two
+- [x] Check the model for overfitting on other harmonicas: it was, see [MODEL.md](MODEL.md)
+- [ ] Stage 4: keep the model taught with more harmonicas only if it beats the current detector on day two
 - [x] Stage 5: seven songs, five practices and a Hear it button, built
 - [ ] Play the songs with a real harmonica
 
@@ -76,7 +77,7 @@ Every recording was checked a second way, with a slower and finer look at the pi
 
 The app only saves a note once it has recognised it, so the 98% leaves out notes it never recognised.
 
-**A first look at a trained model.** A small neural network learned from two rounds and was tested on the third, three times over. This is how often the screen would have shown the right holes, for single notes and pairs together:
+**A first look at a trained model.** (Later found to be overfitting, see [MODEL.md](MODEL.md).) A small neural network learned from two rounds and was tested on the third, three times over. This is how often the screen would have shown the right holes, for single notes and pairs together:
 
 | Tested on | Current detector | Trained model |
 | --- | --- | --- |
@@ -94,3 +95,12 @@ The model is slightly ahead, mostly because it goes blank less often. Neither li
 - **Hear it** plays the current line through the speakers and lights up each hole. The app stops listening meanwhile, so it never marks its own sound.
 - **My tricky notes** is a practice built from the single notes that took more than one try in Test my notes.
 - The tunes are checked note by note against their written letters. The songs have been tried only with computer-made notes so far.
+
+## 2026-12-24: whole songs, your own songs, and the overfitting check
+
+- **Play song** plays from start to finish. Notes flow down onto the holes, with a longer block for a longer note. Turn the sound off to play along yourself: notes caught in time turn green and are counted at the end. Slow, Normal and Fast change the speed.
+- While its own sound is on, the app does not listen, so it can't count itself.
+- **+ Add a song** in the song list takes hole numbers, sargam or letters. Sargam and letters are moved to where the harmonica has all the notes. Bent notes in hole numbers are refused with a message, because the app can't hear bends. Songs are saved in `My songs` beside Start Harmonica, and stay out of this repository.
+- **Amazing Grace** is new. It is old enough for anyone to use. Newer songs are still under copyright, so their notes are not in this repository.
+- **The model was overfitting.** F1 was 99.7% on the harmonica it learned from and 64.2% on others. With more harmonicas in the training it reached 92.4% on ones it had not heard. All numbers are in [MODEL.md](MODEL.md).
+- Playing along was tested only with computer-made notes.

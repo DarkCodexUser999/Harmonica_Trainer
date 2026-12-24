@@ -5,7 +5,9 @@ A practice screen for complete beginners with a 10-hole harmonica in C. It shows
 ![The practice screen, with the camera off](docs/screen.png)
 
 - **You're playing:** the holes it hears, blow out or breathe in, and a tip when you miss.
-- **Play next:** a second harmonica that shows the next note. It waits until you play it cleanly. Choose a practice or a song, and press **Hear it** to listen to the line first.
+- **Play next:** a second harmonica that shows the next note. It waits until you play it cleanly. Choose a practice or a song, and press **Hear line** to listen to the line first.
+- **Play song:** the whole song, with notes flowing down onto the holes. Turn the sound off to play along and see how many notes you catch.
+- **Add a song:** type or paste hole numbers, sargam or letters. Songs are saved in `My songs` on your own drive.
 - **Test my notes:** one note at a time. It listens until you play, moves on by itself when the note is right, and asks you to try again when it isn't. The sounds are saved to teach the app your own harmonica.
 
 It runs on your own Mac, in Safari. Video and sound are never uploaded, and your camera is never recorded.
@@ -33,7 +35,7 @@ Your recordings are saved in a `Recordings` folder next to Start Harmonica. This
 | `src/audio.ts` | Listens to the microphone and learns the sound of the quiet room. |
 | `src/detect.ts` | Compares the sound with every place your mouth can cover: 1 to 3 holes side by side, blowing or drawing. |
 | `src/lesson.ts`, `src/songs.ts` | The practices, and the rules for moving to the next note. |
-| `src/player.ts` | Plays a line of a song so you can hear it first. |
+| `src/player.ts`, `src/flow.ts` | Plays a line or a whole song, and draws the flowing notes. |
 | `src/recorder.ts`, `src/recordings.ts` | Test my notes, and saving its sounds. |
 | `src/main.ts`, `src/style.css` | The screen. |
 
@@ -46,4 +48,4 @@ npm test        # the detector, lessons, recorder and helper
 npm run check   # plays the whole app in Chrome with a pretend microphone (build first)
 ```
 
-Results are in [NOTES.md](NOTES.md).
+Results are in [NOTES.md](NOTES.md). How the trained model did, hole by hole, is in [MODEL.md](MODEL.md).

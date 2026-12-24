@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { unzipSync, zipSync } from 'fflate';
 import { Lesson } from '../src/lesson';
-import { SONGS, tricky } from '../src/songs';
+import { parseSong, SONGS, tricky } from '../src/songs';
 import { LAYOUT } from '../src/harp';
 import type { Hit } from '../src/harp';
 (globalThis as { window?: unknown }).window ??= {};
@@ -108,5 +108,31 @@ describe('songs', () => {
     expect(tricky([take('blow_1', 1), take('blow_2-3', 4)])).toBeNull();
     const s = tricky([take('draw_5', 2), take('draw_5', 2), take('blow_8', 2), take('blow_1', 1)])!;
     expect(s.notes.slice(0, 4).map((n) => (n.breath === 'draw' ? -n.hole : n.hole))).toEqual([-5, 8, -5, 8]); expect(s.notes.length).toBe(12);
+  });
+});
+
+describe('added songs', () => {
+  const holes = (t: string) => parseSong('x', 'x', t).song.notes.map((n) => (n.breath === 'draw' ? -1 : 1) * n.hole);
+  test('hole numbers, with lengths and brackets', () => {
+    const { song } = parseSong('x', 'x', '4 -4:2 (5)\n+6');
+    expect(song.notes.map((n) => [n.hole, n.breath, n.beats])).toEqual([[4, 'blow', 1], [4, 'draw', 2], [5, 'blow', 1], [6, 'blow', 1]]);
+    expect(song.lines).toEqual([0, 3]);
+  });
+  test('sargam and letters land on the middle holes, with no bends', () => {
+    expect(holes('S R G M P D N S\'')).toEqual([4, -4, 5, -5, 6, -6, -7, 7]);
+    expect(holes('C4 D4 E4 F4 G4 A4 B4 C5')).toEqual([4, -4, 5, -5, 6, -6, -7, 7]);
+  });
+  test('a tune in another key moves to where the harmonica has the notes', () => {
+    const r = parseSong('x', 'x', 'D E F# G A B C#5');
+    expect(r.changed).toBe(0);
+  });
+  test('says which notes were changed or cannot be read', () => {
+    expect(parseSong('x', 'x', 'C C# D D# E F F# G').changed).toBeGreaterThan(0);
+    for (const [t, why] of [["4 -3'", /bent/], ['4 11', /not a hole/], ['4 hello', /can't read/], ['4:99', /length/], ['  ', /at least one/]] as const) expect(() => parseSong('x', 'x', t)).toThrow(why);
+  });
+  test('long rows are cut to fit the screen', () => {
+    const { song } = parseSong('x', 'x', Array(40).fill('4').join(' '));
+    expect(song.notes.length).toBe(40);
+    song.lines.forEach((a, i) => expect((song.lines[i + 1] ?? 40) - a).toBeLessThanOrEqual(15));
   });
 });

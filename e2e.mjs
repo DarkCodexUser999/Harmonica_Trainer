@@ -71,13 +71,40 @@ async function songs() {
   assert.equal(await p.locator('#track button:not(.line)').count(), 7);
   await p.click('#hear'); await p.waitForTimeout(1200); await p.screenshot({ path: `${shots}/hear.png` });
   assert.equal(await text(p, '#card strong'), 'Listen first'); assert.equal(await p.locator('#live .blow, #live .draw').count(), 0);
-  await p.waitForFunction(() => document.querySelector('#hear').textContent === 'Hear it', null, { timeout: 9000 });
+  await p.waitForFunction(() => document.querySelector('#hear').textContent === 'Hear line', null, { timeout: 9000 });
   assert((await text(p, '#now')).startsWith('5Blow out'), 'back to the first note');
   await p.waitForFunction(() => document.querySelector('#track .line').textContent === 'Line 2/4', null, { timeout: 15000 });
   await p.screenshot({ path: `${shots}/song.png` });
   for (const [id, n] of [['ode', 15], ['frere', 8]]) { await p.selectOption('#song', id); await p.waitForTimeout(60); assert.equal(await p.locator('#track button:not(.line)').count(), n); assert(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.querySelector('#track').scrollWidth <= document.querySelector('#track').clientWidth), `${id} fits`); await p.screenshot({ path: `${shots}/${id}.png` }); }
   console.log('songs: played a line, moved to the next'); await b.close();
 }
-try { await Promise.all(process.env.MIC ? [noteTest()] : [lesson(), noteTest(), songs()]); assert.deepEqual(problems, []); console.log('all good'); }
+async function flow() {
+  const tune = [[4, 'blow'], [4, 'draw'], [5, 'blow'], [5, 'draw'], [6, 'blow']];
+  const [b, p] = await open(mic('flow', [S(12), ...tune.map(([h, d]) => S(1.24, [[h], d])), S(30)]) + '%noloop');
+  const t0 = Date.now();
+  await p.waitForTimeout(1500);
+  // Adding a song: a clear message for a bend, then sargam that lands on natural holes.
+  await p.selectOption('#song', 'add'); await p.fill('#addName', 'My tune'); await p.fill('#addNotes', "4 -3' 5"); await p.click('#addSave');
+  await p.waitForFunction(() => document.querySelector('#addMsg').textContent.includes('bent note'));
+  await p.screenshot({ path: `${shots}/add.png` });
+  await p.fill('#addNotes', 'S:2 R:2 G:2 M:2 P:2'); await p.click('#addSave');
+  await p.waitForFunction(() => !document.querySelector('#addSong').open);
+  assert.equal(fs.readFileSync(`${home}/My songs/My tune.txt`, 'utf8'), 'S:2 R:2 G:2 M:2 P:2');
+  assert.equal(await p.locator('#song option:checked').textContent(), 'My tune');
+  // The whole song with sound: the app must not count itself.
+  await p.click('#play'); await p.waitForTimeout(3700);
+  assert.equal(await text(p, '#card strong'), 'Listen first'); assert(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight), 'flow fits');
+  await p.click('#stop'); assert(await p.isVisible('#now'));
+  // Playing along with the sound off, in time.
+  await p.click('#play'); await p.click('#sound'); 
+  await p.waitForTimeout(Math.max(0, 12000 - 3000 - (Date.now() - t0))); await p.selectOption('#speed', '0.45'); await p.selectOption('#speed', '0.62');
+  await p.waitForTimeout(6300); await p.screenshot({ path: `${shots}/flow.png` });
+  await p.waitForFunction(() => document.querySelector('#card strong').textContent === 'Song finished', null, { timeout: 9000 });
+  const got = await text(p, '#card span'); console.log('flow:', got); assert.equal(got, 'You caught 5 of 5 notes in time.');
+  await p.selectOption('#song', 'grace'); await p.click('#play'); await p.waitForTimeout(5600); await p.screenshot({ path: `${shots}/flow2.png` });
+  await p.reload(); await p.waitForTimeout(500); assert((await p.locator('#song option').allTextContents()).includes('My tune'), 'still there next time');
+  await b.close();
+}
+try { await Promise.all(process.env.MIC ? [noteTest()] : [lesson(), noteTest(), songs(), flow()]); assert.deepEqual(problems, []); console.log('all good'); }
 finally { helper.kill(); }
 process.exit(0);

@@ -15,18 +15,20 @@ const IDLE_MS = Number(process.env.HARMONICA_IDLE ?? 120000);
 const URL_ = `http://localhost:${PORT}/`;
 const HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
+const SONGS = path.join(HOME, 'My songs');
+const SONG = /^[^/\\\0.][^/\\\0]{0,60}\.txt$/;
 // The only names the app may read or write.
 const NAME = /^(labels\.json|misses\/\d{4}-\d{2}-\d{2}_\d{6}_wanted_[a-z0-9_-]+_heard_[a-z0-9_-]+\.wav|harmonica-recordings\.zip|\d{4}-\d{2}-\d{2}\/[a-z]+_[a-z0-9-]+_take\d\.wav)$/;
 const LIMIT = 300e6;
 
 const send = (res, code, text = '') => { res.writeHead(code, { 'content-type': 'text/plain; charset=utf-8' }); res.end(text); };
 
-async function save(name, req) {
+async function save(folder, name, req) {
   const parts = [];
   let size = 0;
   for await (const p of req) { size += p.length; if (size > LIMIT) throw Object.assign(new Error('too big'), { code: 'TOO_BIG' }); parts.push(p); }
   await fs.access(HOME); // fails when the drive is unplugged, instead of writing somewhere else
-  const to = path.join(RECORDINGS, name);
+  const to = path.join(folder, name);
   await fs.mkdir(path.dirname(to), { recursive: true });
   const tmp = `${to}.part`;
   await fs.writeFile(tmp, Buffer.concat(parts));
@@ -57,7 +59,7 @@ async function handle(req, res) {
     if (!NAME.test(name)) return send(res, 400);
     if (req.method === 'PUT') {
       if (!req.headers.origin) return send(res, 403);
-      await save(name, req);
+      await save(RECORDINGS, name, req);
       return send(res, 204);
     }
     if (req.method !== 'GET') return send(res, 405);
@@ -65,6 +67,20 @@ async function handle(req, res) {
     const data = await fs.readFile(path.join(RECORDINGS, name));
     res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' });
     return res.end(data);
+  }
+  if (url === '/songs' && req.method === 'GET') {
+    const names = (await fs.readdir(SONGS).catch(() => [])).filter((n) => SONG.test(n)).sort();
+    const songs = await Promise.all(names.map(async (n) => ({ name: n.slice(0, -4), text: (await fs.readFile(path.join(SONGS, n), 'utf8')).slice(0, 20000) })));
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    return res.end(JSON.stringify(songs));
+  }
+  if (url.startsWith('/songs/')) {
+    const name = url.slice('/songs/'.length);
+    if (!SONG.test(name)) return send(res, 400);
+    if (req.method !== 'PUT') return send(res, 405);
+    if (!req.headers.origin) return send(res, 403);
+    await save(SONGS, name, req);
+    return send(res, 204);
   }
   if (req.method !== 'GET') return send(res, 405);
   const file = path.join(APP, url === '/' ? 'index.html' : url);
