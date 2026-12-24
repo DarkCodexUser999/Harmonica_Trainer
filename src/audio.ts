@@ -23,6 +23,7 @@ export class Listener {
   wake() {
     this.ctx ??= new AudioContext();
     void this.ctx.resume();
+    return this.ctx;
   }
 
   async connect(stream: MediaStream) {

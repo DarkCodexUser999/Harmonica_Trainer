@@ -63,6 +63,21 @@ async function noteTest() {
   assert.equal(files.filter((f) => /take1/.test(f)).length, 5); assert(files.some((f) => /wanted_draw_1_heard_draw_2-3/.test(f)));
   await b.close();
 }
-try { await Promise.all(process.env.MIC ? [noteTest()] : [lesson(), noteTest()]); assert.deepEqual(problems, []); console.log('all good'); }
+async function songs() {
+  // The first line of Mary Had a Little Lamb, with the first note repeated properly.
+  const line = [[5, 'blow'], [4, 'draw'], [4, 'blow'], [4, 'draw'], [5, 'blow'], [5, 'blow'], [5, 'blow']];
+  const [b, p] = await open(mic('mary', [S(11), ...line.flatMap(([h, d]) => [S(0.6, [[h], d]), S(0.3)]), S(20)]) + '%noloop');
+  await p.waitForTimeout(1900); await p.selectOption('#song', 'mary'); await p.waitForTimeout(100);
+  assert.equal(await p.locator('#track button:not(.line)').count(), 7);
+  await p.click('#hear'); await p.waitForTimeout(1200); await p.screenshot({ path: `${shots}/hear.png` });
+  assert.equal(await text(p, '#card strong'), 'Listen first'); assert.equal(await p.locator('#live .blow, #live .draw').count(), 0);
+  await p.waitForFunction(() => document.querySelector('#hear').textContent === 'Hear it', null, { timeout: 9000 });
+  assert((await text(p, '#now')).startsWith('5Blow out'), 'back to the first note');
+  await p.waitForFunction(() => document.querySelector('#track .line').textContent === 'Line 2/4', null, { timeout: 15000 });
+  await p.screenshot({ path: `${shots}/song.png` });
+  for (const [id, n] of [['ode', 15], ['frere', 8]]) { await p.selectOption('#song', id); await p.waitForTimeout(60); assert.equal(await p.locator('#track button:not(.line)').count(), n); assert(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.querySelector('#track').scrollWidth <= document.querySelector('#track').clientWidth), `${id} fits`); await p.screenshot({ path: `${shots}/${id}.png` }); }
+  console.log('songs: played a line, moved to the next'); await b.close();
+}
+try { await Promise.all(process.env.MIC ? [noteTest()] : [lesson(), noteTest(), songs()]); assert.deepEqual(problems, []); console.log('all good'); }
 finally { helper.kill(); }
 process.exit(0);

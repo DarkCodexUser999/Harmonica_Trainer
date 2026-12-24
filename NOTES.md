@@ -10,7 +10,8 @@
 - [x] Stage 3, day one: every hole recorded, three rounds
 - [ ] Stage 3, day two: one more round on another day
 - [ ] Stage 4: train a small model on day one, and keep it only if it beats the current detector on day two
-- [ ] Stage 5: more songs and practice
+- [x] Stage 5: seven songs, five practices and a Hear it button, built
+- [ ] Play the songs with a real harmonica
 
 ## 2026-12-24: stages 1 and 2
 
@@ -75,6 +76,21 @@ Every recording was checked a second way, with a slower and finer look at the pi
 
 The app only saves a note once it has recognised it, so the 98% leaves out notes it never recognised.
 
-**A first look at a trained model.** A small neural network learned from two rounds and was tested on the third. It got 98 to 99% of single notes and 96 to 100% of pairs, about the same as the current detector. All of that is from one day, so the choice waits for day two.
+**A first look at a trained model.** A small neural network learned from two rounds and was tested on the third, three times over. This is how often the screen would have shown the right holes, for single notes and pairs together:
+
+| Tested on | Current detector | Trained model |
+| --- | --- | --- |
+| Round 1 | 99.0% | 98.8% |
+| Round 2 | 98.1% | 99.4% |
+| Round 3 | 95.9% | 99.0% |
+
+The model is slightly ahead, mostly because it goes blank less often. Neither lit up often on speech. But it learned and was tested on the same day, in the same room, so the app keeps the current detector until the model also wins on another day.
 
 **Hole 2 breathing in or hole 3 blowing out?** On this harmonica the two differ slightly in tuning: about 40 hundredths of a semitone sharp for hole 3, and 25 or less for hole 2. If day two shows the same gap, the app can tell them apart.
+
+## 2026-12-24: songs and practice
+
+- **Songs:** Mary Had a Little Lamb, Ode to Joy, Jingle Bells, Twinkle Twinkle, When the Saints, Frère Jacques and Happy Birthday. All are old tunes that anyone may use, and none needs bent notes. They show one line at a time, and pressing the line number goes to the next line.
+- **Hear it** plays the current line through the speakers and lights up each hole. The app stops listening meanwhile, so it never marks its own sound.
+- **My tricky notes** is a practice built from the single notes that took more than one try in Test my notes.
+- The tunes are checked note by note against their written letters. The songs have been tried only with computer-made notes so far.

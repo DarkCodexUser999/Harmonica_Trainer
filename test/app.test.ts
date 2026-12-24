@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { unzipSync, zipSync } from 'fflate';
 import { Lesson } from '../src/lesson';
-import { SONGS } from '../src/songs';
+import { SONGS, tricky } from '../src/songs';
+import { LAYOUT } from '../src/harp';
 import type { Hit } from '../src/harp';
 (globalThis as { window?: unknown }).window ??= {};
 const { ITEMS, SEQUENCE, toPcm, wav } = await import('../src/recordings');
@@ -82,5 +83,30 @@ describe('note test', () => {
   });
   test('every take in the plan has its own place', () => {
     expect(SEQUENCE.length).toBe(123); expect(SEQUENCE.slice(0, 20).every((s) => s.item.hit?.holes.length === 1 && s.take === 1)).toBe(true);
+  });
+});
+
+describe('songs', () => {
+  const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const spell = (id: string) => SONGS.find((s) => s.id === id)!.notes.map((n) => NAMES[LAYOUT[n.breath][n.hole - 1] % 12]).join('');
+  test('the holes play the right tunes', () => {
+    expect(spell('mary')).toBe('EDCDEEE' + 'DDDEGG' + 'EDCDEEEE' + 'DDEDC');
+    expect(spell('twinkle')).toBe('CCGGAAG' + 'FFEEDDC' + 'GGFFEED' + 'GGFFEED' + 'CCGGAAG' + 'FFEEDDC');
+    expect(spell('ode')).toBe('EEFGGFEDCCDEEDD' + 'EEFGGFEDCCDEDCC' + 'DDECDEFEC' + 'DEFEDCDG' + 'EEFGGFEDCCDEDCC');
+    expect(spell('jingle')).toBe('EEEEEEEGCDE' + 'FFFFFEEEE' + 'EDDEDG' + 'EEEEEEEGCDE' + 'FFFFFEEEE' + 'GGFDC');
+    expect(spell('saints')).toBe('CEFG' + 'CEFG' + 'CEFGECED' + 'EEDCCEGGF' + 'EFGECDC');
+    expect(spell('frere')).toBe('CDECCDEC' + 'EFGEFG' + 'GAGFECGAGFEC' + 'CGCCGC');
+    expect(spell('birthday')).toBe('GGAGCB' + 'GGAGDC' + 'GGGECBA' + 'FFECDC');
+  });
+  test('every line fits on one row, and whole songs fill whole bars', () => {
+    for (const s of SONGS) s.lines.forEach((from, i) => expect((s.lines[i + 1] ?? s.notes.length) - from).toBeLessThanOrEqual(15));
+    for (const [id, bar] of [['mary', 4], ['ode', 4], ['jingle', 4], ['twinkle', 4], ['frere', 4], ['birthday', 3], ['saints', 4]] as const)
+      expect(SONGS.find((s) => s.id === id)!.notes.reduce((n, x) => n + x.beats, 0) % bar, id).toBe(0);
+  });
+  test('my tricky notes come from the ones that took more tries', () => {
+    const take = (item: string, tries: number) => ({ file: item, session: '', item, take: 1, rate: 48000, heard: '', agreed: true, tries });
+    expect(tricky([take('blow_1', 1), take('blow_2-3', 4)])).toBeNull();
+    const s = tricky([take('draw_5', 2), take('draw_5', 2), take('blow_8', 2), take('blow_1', 1)])!;
+    expect(s.notes.slice(0, 4).map((n) => (n.breath === 'draw' ? -n.hole : n.hole))).toEqual([-5, 8, -5, 8]); expect(s.notes.length).toBe(12);
   });
 });

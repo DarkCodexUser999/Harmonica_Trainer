@@ -17,6 +17,11 @@ export class Lesson {
   private missFrom = -1;
   constructor(readonly song: Song) {}
   get done() { return this.i >= this.song.notes.length; }
+  /** The line being played: its number, and where it starts and ends. */
+  get line() {
+    const { lines, notes } = this.song, at = Math.max(0, lines.findLastIndex((s) => s <= Math.min(this.i, notes.length - 1)));
+    return { at, from: lines[at], to: lines[at + 1] ?? notes.length };
+  }
   get note(): Note | null { return this.song.notes[this.i] ?? null; }
   jump(i: number) { this.i = i; this.reset(); this.carry = null; for (const r of [...this.retried]) if (r >= i) this.retried.delete(r); }
   private reset() { this.held = 0; this.holdFrom = this.missFrom = -1; }
