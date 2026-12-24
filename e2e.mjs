@@ -39,45 +39,30 @@ async function lesson() {
   assert(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight), 'fits the window');
   await b.close();
 }
-async function recorder() {
-  const [b, p] = await open(mic('takes', [S(3), ...Array.from({ length: 14 }, () => [S(1.2), S(3, [[1], 'blow'])]).flat()]));
-  await p.waitForTimeout(2200); await p.click('#toRecord'); await p.waitForTimeout(200);
-  for (let i = 0; i < 3; i++) await p.click('[data-act=next]');
-  const wait = (fn, arg) => p.waitForFunction(fn, arg, { timeout: 30000 });
-  await p.click('[data-act=start]');
-  await wait(() => document.querySelector('#recNow').textContent.includes('3 of 123 done'));
-  await wait(() => document.querySelector('#recMsg').textContent.startsWith('That sounded like hole 1, blow'));
-  console.log('wrong hole noticed:', await text(p, '#recNow'), '/', await text(p, '#recMsg'));
-  await p.screenshot({ path: `${shots}/record.png` });
-  fs.renameSync(home, home + '-gone');
-  await p.click('[data-act=keep]'); await wait(() => document.querySelector('#recMsg').textContent.includes('could not be saved'));
-  assert((await text(p, '#recNow')).includes('3 of 123')); assert(!fs.existsSync(home));
-  fs.renameSync(home + '-gone', home);
-  await p.click('[data-act=keep]'); await wait(() => document.querySelector('#recNow').textContent.includes('4 of 123'));
-  await p.click('[data-act=pause]').catch(() => {});
-  await p.click('#save'); await wait(() => document.querySelector('#notice').textContent.includes('.zip is now'));
-  await p.reload(); await p.click('#startBtn'); await p.waitForTimeout(2200); await p.click('#toRecord'); await wait(() => document.querySelector('#recNow').textContent.includes('4 of 123'));
-  const files = fs.readdirSync(home, { recursive: true }).filter((f) => /\.\w+$/.test(f) && !f.includes('tests')).map((f) => `${f} ${fs.statSync(path.join(home, f)).size}`);
-  console.log(files.join('\n')); assert.equal(files.length, 6);
+async function noteTest() {
+  // Hole 1 right; then a wrong pair before the right note; then the note that sounds like hole 3.
+  const [b, p] = await open(process.env.MIC ?? mic('notes', [S(5), S(2, [[1], 'blow']), S(2.5), S(1.5, [[2, 3], 'draw']), S(2), S(2, [[1], 'draw']), S(2), S(2, [[2], 'blow']), S(2), S(2, [[2], 'draw']), S(2), S(2, [[3], 'blow']), S(30)]) + '%noloop');
+  const start = Date.now();
+  await p.waitForTimeout(2200); await p.click('#toRecord');
+  const seen = [], stop = Date.now() + Number(process.env.LISTEN ?? 27000);
+  while (Date.now() < stop) {
+    const s = `${(await text(p, '#recNow')).replace(/Single.*/, '')}: ${await text(p, '#recMsg')}`;
+    if (s !== seen.at(-1)) { seen.push(s); console.log(((Date.now() - start) / 1000).toFixed(1), s, '/', await text(p, '#card strong')); if (/Try again|keep holding/.test(s)) await p.screenshot({ path: `${shots}/${/Try/.test(s) ? 'again' : 'hold'}.png` }); }
+    await p.waitForTimeout(25);
+  }
+  if (process.env.MIC) return b.close();
+  assert(seen.some((s) => s.startsWith('1Breathe in') && s.includes('Try again. That was holes 2 + 3, draw')));
+  assert((await text(p, '#recNow')).startsWith('3Breathe in'), 'five notes passed on their own');
+  await p.click('[data-act=next]'); await p.waitForTimeout(100); assert((await text(p, '#recNow')).startsWith('4Blow out'));
+  await p.click('[data-act=back]'); await p.waitForTimeout(100); assert((await text(p, '#recNow')).startsWith('3Breathe in'));
+  await p.click('#save'); await p.waitForFunction(() => document.querySelector('#notice').textContent.includes('.zip is now'));
+  await p.reload(); await p.click('#startBtn'); await p.waitForTimeout(2000); await p.click('#toRecord'); await p.waitForTimeout(300);
+  assert((await text(p, '#recNow')).includes('6 of 20'), 'carries on where it stopped');
+  assert(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight), 'fits the window');
+  const files = fs.readdirSync(home, { recursive: true }).filter((f) => /\.\w+$/.test(f)); console.log(files.join('\n'));
+  assert.equal(files.filter((f) => /take1/.test(f)).length, 5); assert(files.some((f) => /wanted_draw_1_heard_draw_2-3/.test(f)));
   await b.close();
 }
-async function trial() {
-  const holes = [...Array.from({ length: 10 }, (_, i) => [i + 1]), [1, 2], [2, 3], [4, 5]];
-  const wavFile = mic('test', [S(7), ...holes.flatMap((h) => ['blow', 'draw'].flatMap((b) => [S(1.8), S(3, [h, b]), S(0.2)])), S(12)]);
-  const [b, p] = await open(wavFile + '%noloop');
-  await p.waitForTimeout(1900); await p.click('#toRecord'); await p.click('#test'); await p.waitForTimeout(150);
-  await p.screenshot({ path: `${shots}/test-start.png` });
-  await p.click('[data-act=testStart]'); await p.waitForTimeout(12000); await p.screenshot({ path: `${shots}/test-run.png` });
-  await p.waitForFunction(() => document.querySelector('#recNow').textContent.includes('Test saved'), null, { timeout: 170000 });
-  await p.screenshot({ path: `${shots}/test-saved.png` });
-  const at = path.join(home, 'Recordings/tests'), files = fs.readdirSync(at).sort(); assert.equal(files.length, 2);
-  const log = JSON.parse(fs.readFileSync(path.join(at, files[0]), 'utf8')), size = fs.statSync(path.join(at, files[1])).size;
-  assert(Math.abs((size - 44) / 2 / log.rate - 142) < 1, 'length');
-  let right = 0;
-  log.asked.forEach((a, i) => { const end = log.asked[i + 1]?.at ?? 1e9; if (log.shown.some((s) => s.at >= a.at && s.at < end && (s.hit === a.want || [s.hit, a.want].every((x) => ['blow_3', 'draw_2'].includes(x))))) right++; });
-  console.log('quick test: asked for', log.asked.length - 2, 'and showed', right); assert.equal(right, 26);
-  await b.close();
-}
-try { await Promise.all([lesson(), trial(), recorder()]); assert.deepEqual(problems, []); console.log('all good'); }
+try { await Promise.all(process.env.MIC ? [noteTest()] : [lesson(), noteTest()]); assert.deepEqual(problems, []); console.log('all good'); }
 finally { helper.kill(); }
 process.exit(0);

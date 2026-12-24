@@ -39,6 +39,13 @@ export function spectrum(x: Float32Array): Float32Array {
   return out;
 }
 
+/** The loudest tone in the harmonica's range, after taking away the room. */
+export function loudest(mag: Float32Array, sr: number, noise: Float32Array | null) {
+  let max = 0;
+  for (let k = Math.floor((250 * N) / sr); k < (4000 * N) / sr; k++) max = Math.max(max, mag[k] - (noise ? 2.5 * noise[k] : 0));
+  return max;
+}
+
 interface Peak { f: number; a: number }
 
 function peaks(mag: Float32Array, sr: number, noise: Float32Array | null): Peak[] {
@@ -61,6 +68,8 @@ function peaks(mag: Float32Array, sr: number, noise: Float32Array | null): Peak[
 const MIN_LEVEL = 0.0015; // quietest spectral peak treated as a note
 const cents = (f: number, ref: number) => 1200 * Math.log2(f / ref);
 
+const PAIR = 0.25;
+
 /** Every realistic mouth position: one to three neighbouring holes, all blow or all draw. */
 const POSITIONS: Hit[] = (['blow', 'draw'] as Breath[]).flatMap((breath) =>
   [1, 2, 3].flatMap((size) =>
@@ -74,6 +83,22 @@ export interface Detection extends Hit {
 }
 
 /**
+ * Looks for one reed. On a real harmonica the lowest partial can be far fainter than the next two,
+ * and hidden in the room's rumble. With `faint`, those two can stand in for it when they agree.
+ */
+function reed(ps: Peak[], note: number, faint: boolean): Peak | null {
+  const near = (f: number, within: number) => ps.find((p) => Math.abs(cents(p.f, f)) < within);
+  const [one, two, three] = [1, 2, 3].map((n) => near(n * note, 50));
+  const pair = faint && two && three && Math.abs(cents(two.f / 2, three.f / 3)) < 15 ? Math.min(two.a, three.a) : 0;
+  if (!one && !pair) return null;
+  // Higher partials place the note more exactly than the lowest one.
+  let f = one ? one.f : two!.f / 2;
+  for (let n = 2; n <= 8; n++) { const p = near(n * f, 25); if (p) f += ((p.f / n - f) * n) / (n + 2); }
+  // Those partials run several times louder than the lowest one, so scale them to compare reeds.
+  return { f, a: Math.max(one?.a ?? 0, pair * PAIR) };
+}
+
+/**
  * Finds the mouth position that best explains a spectrum, or null when the sound
  * is too quiet or does not fit this harmonica (speech, fans, other notes).
  */
@@ -84,13 +109,17 @@ export function detect(mag: Float32Array, sr: number, noise: Float32Array | null
   let best: Detection | null = null, bestScore = -1;
   for (const pos of POSITIONS) {
     const notes = pos.holes.map((h) => holeHz(h, pos.breath));
-    const base = notes.map((f) => ps.find((p) => Math.abs(cents(p.f, f)) < 50));
+    const base = notes.map((f) => reed(ps, f, notes.length === 1 || (notes.length === 2 && f < 300)));
     if (base.some((p) => !p)) continue;
     const strongest = Math.max(...base.map((p) => p!.a));
     if (strongest < ps[0].a * 0.08 || base.some((p) => p!.a < strongest * 0.12)) continue;
+    // A little air slipping into the hole next door is normal, so its partials do not count against a single note.
+    const leak = pos.holes.length > 1 ? [] : [pos.holes[0] - 1, pos.holes[0] + 1].filter((h) => h >= 1 && h <= 10)
+      .map((h) => reed(ps, holeHz(h, pos.breath), true)).filter((r) => r && r.a < strongest * 0.12);
+    const reeds = [...base, ...leak];
     let explained = 0;
     for (const p of ps) {
-      const fits = base.some((b) => {
+      const fits = reeds.some((b) => {
         const n = Math.round(p.f / b!.f);
         return n >= 1 && Math.abs(cents(p.f, n * b!.f)) < Math.max(18, 40 / n);
       });

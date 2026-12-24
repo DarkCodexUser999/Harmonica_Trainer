@@ -1,86 +1,125 @@
 import type { Listener } from './audio';
-import { agrees, hitName, ITEMS, majority, SECONDS, takeFile, TAKES, toPcm, type Store, type Take } from './recordings';
-import type { Hit } from './harp';
+import { agrees, hitName, SEQUENCE, takeFile, toPcm, type Store, type Take } from './recordings';
+import { sameHit, type Hit } from './harp';
 
-export type Phase = 'idle' | 'quiet' | 'armed' | 'recording' | 'saving' | 'review' | 'done';
+export type Phase = 'off' | 'listening' | 'right' | 'room' | 'saving' | 'unsaved' | 'done';
+/** How long the right note must last, how long a wrong one must last to count, and how long to say well done. */
+export const HOLD = 1200, WRONG = 700, CHEER = 900;
+const GAP = 250; // a wobble this short does not restart the hold
+const ROOM = 2000;
+const KEEP = 4000; // sound kept in memory, so a missed note can be saved and checked
 
-/** Hands-free: arm once, then each take starts when you play and moves on when it matches. */
+/** One note at a time: listens until it hears the right one, then moves on by itself. */
 export class Recorder {
-  phase: Phase = 'idle';
+  phase: Phase = 'off';
   at = 0;
-  take = 0;
-  heard: Hit | null = null;
-  problem = '';
   progress = 0;
-  private chunks: Float32Array[] = [];
-  private size = 0;
-  private quietFrom = -1;
+  /** The last wrong note, shown until the next try. */
+  wrong: Hit | null = null;
+  /** Sound is coming in, but it is not a clear note. */
+  unclear = false;
+  tries = 0;
+  private buffer: { x: Float32Array; t: number }[] = [];
+  private from = -1; // when the right note began
+  private lastRight = 0;
+  private released = true; // the note before must stop first
+  private wrongFrom = -1;
+  private wrongHit: Hit | null = null;
+  private noise = -1;
+  private until = 0;
+  private now = 0;
   private pending: Take | null = null;
 
-  constructor(private listener: Listener, readonly store: Store, readonly session: string) { this.toFirstGap(); }
-  get item() { return ITEMS[this.at]; }
-  get day() { return new Set([...this.store.takes.values()].map((t) => t.session).filter((s) => s < this.session)).size + 1; }
-  get count() { return [...this.store.takes.values()].filter((t) => t.session === this.session).length; }
+  constructor(private listener: Pick<Listener, 'rate' | 'hit' | 'sounding' | 'settings'>, readonly store: Pick<Store, 'takes' | 'put' | 'miss'>, readonly session: string) {}
+  get slot() { return SEQUENCE[this.at]; }
+  get item() { return this.slot.item; }
+  /** This part of the test, such as the 20 single notes. */
+  get part() { return SEQUENCE.filter((s) => s.part === this.slot.part); }
+  has(i: number) { const s = SEQUENCE[i]; return this.store.takes.has(takeFile(this.session, s.item.id, s.take)); }
 
-  private has = (i: number, t: number) => this.store.takes.has(takeFile(this.session, ITEMS[i].id, t + 1));
-  toFirstGap() {
-    for (let i = 0; i < ITEMS.length; i++) for (let t = 0; t < TAKES; t++) if (!this.has(i, t)) { this.at = i; this.take = t; return false; }
-    this.phase = 'done';
-    return true;
+  /** Carries on from the first note that is not saved yet. */
+  open() {
+    const i = SEQUENCE.findIndex((_, k) => !this.has(k));
+    if (i < 0) { this.phase = 'done'; return; }
+    this.go(i);
   }
-  private set(phase: Phase) { this.phase = phase; this.quietFrom = -1; this.chunks = []; this.size = 0; this.progress = 0; }
-
-  start() { this.problem = ''; this.pending = null; this.set(this.item.hit ? 'quiet' : 'recording'); }
-  pause() { this.pending = null; this.problem = ''; this.set('idle'); }
+  close() { this.phase = 'off'; this.buffer = []; }
   move(step: number) {
-    this.at = Math.max(0, Math.min(ITEMS.length - 1, this.at + step));
-    this.take = [0, 1, 2].find((t) => !this.has(this.at, t)) ?? 0;
-    this.pause();
+    if (this.phase === 'listening' && step > 0) this.saveMiss('skipped');
+    this.go(Math.max(0, Math.min(SEQUENCE.length - 1, this.at + step)));
   }
-  async keep() { if (this.pending) await this.commit(this.pending); }
+  private go(i: number) {
+    this.at = i; this.phase = 'listening'; this.tries = 0; this.wrong = null; this.pending = null;
+    this.released = false; this.again();
+  }
+  private again() { this.from = -1; this.progress = 0; this.wrongFrom = -1; this.wrongHit = null; this.noise = -1; this.unclear = false; }
 
-  private async commit(t: Take) {
-    this.problem = '';
-    this.set('saving');
-    try { await this.store.put(t); }
-    catch { this.pending = t; this.problem = 'disk'; return this.set('review'); }
-    this.pending = null;
-    const wasRoom = !this.item.hit;
-    if (this.take < TAKES - 1) this.take++;
-    else if (this.at < ITEMS.length - 1) { this.at++; this.take = 0; }
-    else if (this.toFirstGap()) return this.set('done');
-    // Room sounds start at once, so wait for a press before each new kind.
-    if (!this.item.hit && (this.take === 0 || !wasRoom)) this.set('idle'); else this.start();
-  }
+  /** Room sounds have no note to wait for, so they start with a press. */
+  startRoom(now: number) { this.buffer = []; this.from = now; this.phase = 'room'; }
 
   chunk(x: Float32Array, now: number) {
-    const loud = this.listener.level > Math.max(0.006, this.listener.noiseRms * 3);
-    if (this.phase === 'quiet') {
-      if (loud) this.quietFrom = -1;
-      else if (this.quietFrom < 0) this.quietFrom = now;
-      else if (now - this.quietFrom > 250) this.set('armed');
-    } else if (this.phase === 'armed' && loud) this.set('recording');
-    if (this.phase !== 'recording') return;
-    this.chunks.push(x.slice()); this.size += x.length;
-    this.progress = Math.min(1, this.size / (SECONDS * this.listener.rate));
-    if (this.progress >= 1) void this.finish();
+    if (this.phase === 'off' || this.phase === 'done') return;
+    this.now = now;
+    this.buffer.push({ x: x.slice(), t: now });
+    while (this.buffer[0].t < now - KEEP) this.buffer.shift();
+    if (this.phase === 'right') { if (now >= this.until) this.next(); return; }
+    if (this.phase === 'room') {
+      this.progress = Math.min(1, (now - this.from) / ROOM);
+      if (this.progress === 1) void this.commit(null);
+      return;
+    }
+    if (this.phase !== 'listening' || !this.item.hit) return;
+
+    const hit = this.listener.hit, right = !!hit && agrees(hit, this.item.hit);
+    if (!this.released) { if (!right) this.released = true; else return; }
+    if (right) {
+      if (this.from < 0) { this.from = now; this.wrong = null; }
+      this.lastRight = now; this.wrongFrom = -1; this.wrongHit = null; this.noise = -1; this.unclear = false;
+      this.progress = Math.max(0.01, Math.min(1, (now - this.from) / HOLD));
+      if (this.progress === 1) void this.commit(hit);
+      return;
+    }
+    if (this.from >= 0 && now - this.lastRight > GAP) { this.from = -1; this.progress = 0; }
+    if (hit) {
+      this.noise = -1; this.unclear = false;
+      if (!sameHit(hit, this.wrongHit)) { this.wrongHit = hit; this.wrongFrom = now; }
+      // Report a held wrong note once, not again and again while it lasts.
+      else if (now - this.wrongFrom > WRONG && this.wrongFrom >= 0) { this.wrong = hit; this.tries++; this.wrongFrom = Infinity; this.saveMiss(hitName(hit)); }
+    } else {
+      this.wrongHit = null; this.wrongFrom = -1;
+      if (!this.listener.sounding) { this.noise = -1; this.unclear = false; }
+      else if (this.noise < 0) this.noise = now;
+      else if (now - this.noise > 1200) { this.unclear = true; this.wrong = null; }
+    }
   }
 
-  private async finish() {
-    const all = new Float32Array(this.size);
+  private sound(from: number) {
+    const parts = this.buffer.filter((b) => b.t >= from), all = new Float32Array(parts.reduce((n, b) => n + b.x.length, 0));
     let at = 0;
-    for (const c of this.chunks) { all.set(c, at); at += c.length; }
-    const { item, take, session } = this, rate = this.listener.rate;
-    const heard = majority(all, rate), ok = agrees(heard, item.hit);
-    const t: Take = {
-      file: takeFile(session, item.id, take + 1), session, item: item.id, take: take + 1, rate, pcm: toPcm(all),
-      heard: hitName(heard), agreed: ok, noiseSuppression: this.listener.settings.noiseSuppression, echoCancellation: this.listener.settings.echoCancellation,
-    };
-    this.heard = heard;
-    const clipped = all.some((v) => Math.abs(v) > 0.985);
-    if (ok && !clipped) return this.commit(t);
-    this.problem = clipped ? 'clipped' : 'different';
-    this.pending = t;
-    this.set('review');
+    for (const b of parts) { all.set(b.x, at); at += b.x.length; }
+    return toPcm(all);
+  }
+  private saveMiss(heard: string) { this.store.miss(this.item.id, heard, this.sound(0), this.listener.rate); }
+
+  private async commit(heard: Hit | null) {
+    const { item, take } = this.slot, { rate, settings } = this.listener;
+    this.phase = 'saving';
+    await this.save({
+      file: takeFile(this.session, item.id, take), session: this.session, item: item.id, take, rate, pcm: this.sound(this.from),
+      heard: hitName(heard), agreed: true, tries: this.tries + 1, noiseSuppression: settings.noiseSuppression, echoCancellation: settings.echoCancellation,
+    });
+  }
+  private async save(t: Take) {
+    const at = this.at;
+    try { await this.store.put(t); }
+    catch { if (this.at === at && this.phase === 'saving') { this.pending = t; this.phase = 'unsaved'; } return; }
+    if (this.at !== at || this.phase !== 'saving') return; // they moved on while it saved
+    this.pending = null; this.phase = 'right'; this.until = this.now + CHEER;
+  }
+  async retrySave() { if (this.pending) { this.phase = 'saving'; await this.save(this.pending); } }
+
+  private next() {
+    const later = SEQUENCE.findIndex((_, k) => k > this.at && !this.has(k));
+    if (later >= 0) this.go(later); else this.open();
   }
 }

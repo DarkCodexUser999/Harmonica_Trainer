@@ -3,10 +3,9 @@ import './style.css';
 import { Listener } from './audio';
 import { breathWord, isSharedG, SHARED_G, type Breath, type Hit } from './harp';
 import { Lesson, matches } from './lesson';
-import { ITEMS, Store, TAKES } from './recordings';
+import { Store, TAKES } from './recordings';
 import { Recorder } from './recorder';
 import { SONGS } from './songs';
-import { READY, STEPS, Trial } from './trial';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const arrow = (b: Breath, s: number) =>
@@ -18,8 +17,6 @@ const cls = (el: Element, c: string) => { if (el.className !== c) el.className =
 
 const listener = new Listener();
 const store = new Store();
-const trial = new Trial(store);
-let testing = false;
 let stream: MediaStream | null = null;
 let recorder: Recorder;
 let recording = false;
@@ -41,16 +38,17 @@ function lit(): Hit[] {
   const h = listener.hit;
   if (!h) return [];
   if (!isSharedG(h)) return [h];
-  const want = testing ? (trial.phase === 'running' ? trial.step.hit : null) : recording ? recorder.item.hit : lesson.note && { holes: [lesson.note.hole], breath: lesson.note.breath };
+  const want = recording ? recorder.item.hit : lesson.note && { holes: [lesson.note.hole], breath: lesson.note.breath };
   return want && isSharedG(want) ? [want] : SHARED_G;
 }
 
-function advice(h: Hit): string {
-  const n = lesson.note!, near = h.holes.includes(n.hole);
-  if (h.breath !== n.breath) return `${near ? 'Right hole, wrong breath. ' : ''}${breathWord[n.breath]} instead.`;
-  if (near) return `Make your lips a smaller circle, centred on hole ${n.hole}.`;
-  const side = h.holes[0] > n.hole ? 'right' : 'left';
-  return `Move the harmonica to your ${side}${h.holes.length > 1 ? ', then make your lips a smaller circle' : ''}.`;
+function advice(h: Hit, want: Hit): string {
+  const word = breathWord[want.breath], has = want.holes.every((x) => h.holes.includes(x));
+  if (h.breath !== want.breath) return `${has ? 'Right hole, wrong breath. ' : ''}${word} instead.`;
+  if (has) return want.holes.length > 1 ? `Cover only holes ${want.holes.join(' and ')}.` : `Make your lips a smaller circle, centred on hole ${want.holes[0]}.`;
+  if (want.holes.length > 1 && h.holes.some((x) => want.holes.includes(x))) return `Open your lips a little wider, to cover holes ${want.holes.join(' and ')}.`;
+  const side = h.holes[0] > want.holes[0] ? 'right' : 'left';
+  return `Move the harmonica to your ${side}${h.holes.length > want.holes.length ? ', then make your lips a smaller circle' : ''}.`;
 }
 
 function drawPlaying(now: number) {
@@ -68,7 +66,7 @@ function drawPlaying(now: number) {
     head = `Heard: ${on.map(say).join(' or ')}`; tip = '';
     if (!recording && lesson.carry) { kind = 'good'; tip = 'Clean note.'; }
     else if (n && matches(h, n)) { kind = 'good'; tip = h.cents < -30 ? 'Right hole, a little low. Relax your mouth.' : 'Right. Hold it there.'; }
-    else if (n) { kind = 'miss'; tip = advice(on.find((o) => o.breath === n.breath) ?? on[0]); miss = { head, tip, until: now + 1500 }; }
+    else if (n) { kind = 'miss'; tip = advice(on.find((o) => o.breath === n.breath) ?? on[0], { holes: [n.hole], breath: n.breath }); miss = { head, tip, until: now + 1500 }; }
     if (kind === 'good') miss = null;
   } else if (miss && now < miss.until && n) { kind = 'miss'; ({ head, tip } = miss); }
   else if (lesson.done && !recording) {
@@ -96,45 +94,30 @@ function drawNext() {
 
 const bigHit = (hit: Hit) => `<b class="${hit.breath}-ink">${hit.holes.join(' + ')}</b><span class="${hit.breath}-ink" style="display:contents">${arrow(hit.breath, 40)}<span class="${hit.breath}-ink">${breathWord[hit.breath]}</span></span>`;
 
-function drawTest() {
-  const { phase, step } = trial, on = phase === 'running', hit = on ? step.hit : null, next = STEPS[trial.at + 1];
-  put($('recTitle'), 'Quick test');
-  put($('recNow'), on
-    ? (hit ? bigHit(hit) : `<b class="words">${step.title}</b>`) + `<span class="then">${next ? `then ${next.hit ? `${next.hit.holes.join(' + ')} ${breathWord[next.hit.breath]}` : next.title}` : 'last one'}</span>`
-    : phase === 'saved' ? '<span class="done-ink">Test saved</span>' : `<b class="words">${phase === 'failed' ? 'Not saved yet' : phase === 'saving' ? 'Saving' : 'Play along'}</b>`);
-  put($('recHarp'), harp((x) => (hit?.holes.includes(x) ? { c: hit.breath } : {})));
-  const time = `${Math.floor(trial.left / 60)}:${String(trial.left % 60).padStart(2, '0')} left`;
-  put($('recMsg'), !store.ready ? 'This needs the helper. Close this page and double-click Start Harmonica.'
-    : on ? `${!hit ? (trial.at ? 'Say anything, without playing.' : 'No playing yet.') : trial.into < READY ? 'Get ready…' : 'Play it and hold.'} ${time}`
-    : phase === 'saved' ? 'Tell Claude in the project chat that the test is done.'
-    : phase === 'failed' ? 'Check that your drive is plugged in and has space, then press Save again.'
-    : phase === 'saving' ? 'One moment.' : 'It takes about 2 and a half minutes and moves on by itself. Wrong holes are fine, so just keep going. Only sound is recorded.');
-  const b = (act: string, text: string) => `<button data-act="${act}" class="main">${text}</button>`;
-  put($('recBtns'), !stream ? 'Turn on your camera and mic first.' : !store.ready || phase === 'saving' ? ''
-    : on ? b('testStop', 'Stop without saving') : phase === 'failed' ? b('testSave', 'Save again') : b('testStart', phase === 'saved' ? 'Do it again' : 'Start the test'));
-}
-
 function drawRecorder() {
-  const r = recorder;
-  const { item, phase } = r, hit = item.hit, total = ITEMS.length * TAKES;
-  put($('recTitle'), `Record your sounds, day ${r.day}`);
-  put($('recNow'), phase === 'done' ? '<span class="done-ink">All recorded for today</span>' :
-    (hit ? bigHit(hit) : `<b>${item.title}</b>`) +
-    `<span class="then">Take ${r.take + 1} of ${TAKES} · ${r.count} of ${total} done</span>`);
-  put($('recHarp'), harp((x) => (hit?.holes.includes(x) && phase !== 'done' ? { c: hit.breath } : {})));
-  const msg = {
-    idle: item.tip, quiet: 'Stop for a second…', armed: 'Play it now and hold for two seconds.', recording: `Recording ${Math.round(r.progress * 100)}%`,
-    saving: 'Saving…',
-    review: r.problem === 'disk' ? 'That take could not be saved. Check that your drive is plugged in and has space, then press Save again.'
-      : r.problem === 'clipped' ? 'That was too loud for the mic. Move back a little and try again.'
-      : `That sounded like ${r.heard ? say(r.heard) : 'no clear note'}. Keep it only if you're sure you played it right.`,
-    done: 'Press Make one zip, then share that file in the project chat. Record a second set on another day.',
-  }[phase];
-  put($('recMsg'), store.ready ? msg : 'Recording needs the helper. Close this page and double-click Start Harmonica.');
+  const r = recorder, { phase, item } = r, hit = item.hit, done = phase === 'done';
+  const place = r.part.indexOf(r.slot) + 1, short = `${r.slot.kind}: ${place} of ${r.part.length}`;
+  put($('recTitle'), 'Test my notes');
+  put($('recNow'), done ? '<span class="done-ink">All done for today</span>'
+    : `${hit ? bigHit(hit) : `<b class="words">${item.title}</b>`}<span class="then">${short}${r.slot.take > 1 ? `, round ${r.slot.take} of ${TAKES}` : ''}</span>`);
+  $('recHold').firstElementChild!.setAttribute('style', `transform:scaleX(${(phase === 'right' ? 1 : r.progress).toFixed(2)})`);
+  put($('recHarp'), harp((x) => (hit?.holes.includes(x) && !done ? { c: hit.breath, tag: hit.breath === 'blow' ? 'out' : 'in' } : {})));
+  let kind = '', msg = '';
+  if (!store.ready) msg = 'This needs the helper. Close this page and double-click Start Harmonica.';
+  else if (!stream) msg = 'Turn on your camera and mic first.';
+  else if (done) msg = 'Tell Claude in the project chat that the test is done.';
+  else if (phase === 'unsaved') { kind = 'miss'; msg = 'That could not be saved. Check that your drive is plugged in and has space, then press Save again.'; }
+  else if (phase === 'right' || phase === 'saving') { kind = 'good'; msg = hit ? 'Right! Next one coming up.' : 'Saved.'; }
+  else if (!hit) msg = phase === 'room' ? 'Recording…' : item.tip;
+  else if (r.progress > 0) { kind = 'good'; msg = 'That\'s it, keep holding.'; }
+  else if (r.wrong) { kind = 'miss'; msg = `Try again. That was ${say(r.wrong)}. ${advice(r.wrong, hit)}`; }
+  else if (r.unclear) msg = 'I can hear you, but not a clear note. Try a gentle, steady breath.';
+  else msg = 'Listening. Take your time, then play it and hold.';
+  cls($('recMsg'), kind);
+  put($('recMsg'), msg);
   const b = (act: string, text: string, main = false, off = false) => `<button data-act="${act}"${main ? ' class="main"' : ''}${off ? ' disabled' : ''}>${text}</button>`;
-  put($('recBtns'), !stream ? 'Turn on your camera and mic first.' : !store.ready ? '' : phase === 'done' || phase === 'saving' ? '' :
-    phase === 'review' ? (r.problem ? (r.problem === 'disk' ? b('keep', 'Save again', true) : b('start', 'Try again', true) + b('keep', 'Keep it')) + b('next', 'Skip') : '') :
-    (phase === 'idle' ? b('start', 'Start', true) : b('pause', 'Pause', true)) + b('back', 'Back', false, r.at === 0) + b('next', 'Skip', false, r.at === ITEMS.length - 1));
+  put($('recBtns'), !stream || !store.ready || done ? '' :
+    (phase === 'unsaved' ? b('save', 'Save again', true) : !hit && phase === 'listening' ? b('room', 'Start', true) : '') + b('back', 'Back', false, r.at === 0) + b('next', 'Next', phase !== 'unsaved' && !!hit));
   $<HTMLButtonElement>('save').disabled = !store.takes.size;
 }
 
@@ -142,7 +125,7 @@ function frame() {
   const now = performance.now();
   $('meter').firstElementChild!.setAttribute('style', `transform:scaleX(${Math.min(1, Math.sqrt(listener.level) * 1.8).toFixed(2)})`);
   drawPlaying(now);
-  if (testing) drawTest(); else if (recording) drawRecorder(); else drawNext();
+  if (recording) drawRecorder(); else drawNext();
   requestAnimationFrame(frame);
 }
 
@@ -198,8 +181,7 @@ async function begin(deviceId?: string) {
 
 listener.onChunk = (x, now) => {
   if (listener.calibrating) return;
-  if (testing) trial.chunk(x, listener.rate, listener.hit, { noiseRms: listener.noiseRms, mic: listener.settings });
-  else if (recording) recorder.chunk(x, now); else lesson.push(listener.hit, now);
+  if (recording) recorder.chunk(x, now); else lesson.push(listener.hit, now);
 };
 
 // ---------- controls ----------
@@ -215,23 +197,17 @@ $('mic').onchange = () => void begin($<HTMLSelectElement>('mic').value);
 $('now').onclick = (e) => { if ((e.target as Element).closest('[data-again]')) { lesson = new Lesson(lesson.song); } };
 $('track').onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-i]'); if (b) { lesson.jump(+b.dataset.i!); miss = null; } };
 
-const show = (rec: boolean, test = false) => {
-  recording = rec; testing = test; miss = null; trial.stop();
-  $('save').hidden = test; $('test').textContent = test ? 'Record sounds' : 'Quick test';
-  if (rec) recorder.phase === 'done' || recorder.pause(); else recorder.pause();
+const show = (rec: boolean) => {
+  recording = rec; miss = null;
+  if (!rec) recorder.close();
   $('learn').hidden = rec; $('record').hidden = !rec;
 };
-$('toRecord').onclick = () => { show(true); void store.load().then(() => recorder.toFirstGap()); };
-$('test').onclick = () => { show(true, !testing); void store.load().then(() => recorder.toFirstGap()); };
-$('toLearn').onclick = () => { show(false); recorder.toFirstGap(); };
+$('toRecord').onclick = () => { show(true); void store.load().then(() => { if (recording) recorder.open(); }); };
+$('toLearn').onclick = () => show(false);
 $('recBtns').onclick = (e) => {
   const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act;
-  if (act === 'testStart') trial.start();
-  if (act === 'testStop') trial.stop();
-  if (act === 'testSave') void trial.save();
-  if (act === 'start') recorder.start();
-  if (act === 'pause') recorder.pause();
-  if (act === 'keep') void recorder.keep();
+  if (act === 'room') recorder.startRoom(performance.now());
+  if (act === 'save') void recorder.retrySave();
   if (act === 'back') recorder.move(-1);
   if (act === 'next') recorder.move(1);
 };
@@ -248,6 +224,6 @@ $('save').onclick = async () => {
 const d = new Date();
 const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 recorder = new Recorder(listener, store, today);
-void store.load().then(() => recorder.toFirstGap());
+void store.load();
 new EventSource('alive'); // tells the helper the app is still open
 requestAnimationFrame(frame);

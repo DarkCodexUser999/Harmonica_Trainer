@@ -38,6 +38,9 @@ test('saves a take and reads it back', async () => {
   expect((await ask('GET', name)).text).toBe('sound');
   expect(fs.readdirSync(path.join(home, 'Recordings/2026-12-24'))).toEqual(['hole_1-blow_take1.wav']);
 });
+test('keeps missed notes', async () => {
+  expect((await ask('PUT', '/recordings/misses/2026-12-24_120000_wanted_blow_1_heard_blow_2-3.wav', mine, 'x')).code).toBe(204);
+});
 test('refuses other websites, other addresses and other file names', async () => {
   const name = '/recordings/labels.json';
   expect((await ask('PUT', name, { origin: 'https://example.com' }, 'x')).code).toBe(403);

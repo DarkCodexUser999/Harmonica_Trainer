@@ -5,9 +5,9 @@
 - [x] Stage 1: live screen, built
 - [x] Stage 2: guided recorder, built
 - [x] First run in Safari on a Mac: the video shows and the sound bar moves
-- [x] Quick test: a timed run that records the sound and what the app showed, to compare later
-- [ ] Try it all with a real harmonica
-- [ ] Stage 3: record every hole on two different days
+- [x] First try with a real harmonica: found and fixed three problems, below
+- [ ] Finish one full round of Test my notes
+- [ ] Stage 3: record every hole, three rounds, on two different days
 - [ ] Stage 4: train a small model on day one, and keep it only if it beats the current detector on day two
 - [ ] Stage 5: more songs and practice
 
@@ -43,3 +43,23 @@ Yes, almost always. 18 minutes of recorded speech went through the same listenin
 - Holes lit 3 times, always hole 1 blow, for 0.17 seconds at most.
 - A lesson note must be held for at least 0.35 seconds, so none of these would have moved a lesson on.
 - Not tested: singing, whistling, music in the background, or talking while playing.
+
+## 2026-12-24: first real harmonica
+
+The test did not react to notes that the top half of the screen could hear. Five short real recordings (holes 1 and 2) showed why:
+
+1. **It waited for a loud sound.** A real room hums at low pitches, so "three times louder than the room" was louder than the harmonica itself. The test now waits for a note, not for loudness.
+2. **It checked the finished recording without removing the room's sound**, so it could reject a note that the screen had just shown. There is now one listener for both.
+3. **Hole 1 blowing out was often missed.** Its lowest tone is very faint on a real harmonica and the hum covers it. The next two tones can now stand in for it.
+
+| Real recording | Shown correctly before | Now |
+| --- | --- | --- |
+| Hole 1, blow (first) | 32% of the time | 97% |
+| Hole 1, blow (second) | 56% | 97% |
+| Hole 1, draw | 97% | 97% |
+| Hole 2, blow (first) | 97% | 97% |
+| Hole 2, blow (second) | 59% | 97% |
+
+These are the same recordings the fix was built from, and only three different notes, so the other holes are still unproven. The speech check gave the same 3 brief false lights in 18 minutes.
+
+The timed quick test and the recorder are now one thing, **Test my notes**: no timer, moves on when the note is right, asks again when it is wrong, and has a Next button.

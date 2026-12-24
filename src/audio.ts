@@ -1,4 +1,4 @@
-import { detect, FRAME, spectrum, Steady, type Detection } from './detect';
+import { detect, FRAME, loudest, spectrum, Steady, type Detection } from './detect';
 
 /** Listens to one microphone and turns it into steady hole detections. */
 export class Listener {
@@ -6,6 +6,8 @@ export class Listener {
   level = 0;
   noiseRms = 0.002;
   hit: Detection | null = null;
+  /** Something clearly louder than the room is making a tone. */
+  sounding = false;
   calibrating = false;
   settings: MediaTrackSettings = {};
   onChunk: (x: Float32Array, now: number) => void = () => {};
@@ -14,7 +16,7 @@ export class Listener {
   private tap: AudioWorkletNode | null = null;
   private recent = new Float32Array(FRAME);
   private noise: Float32Array | null = null;
-  private room: { sum: Float32Array; rms: number; n: number; until: number } | null = null;
+  private room: { frames: { mag: Float32Array; rms: number }[]; until: number } | null = null;
   private steady = new Steady();
 
   /** Safari only lets sound start from a click, so call this directly in the click. */
@@ -47,7 +49,7 @@ export class Listener {
   calibrate() {
     this.noise = null;
     this.calibrating = true;
-    this.room = { sum: new Float32Array(FRAME), rms: 0, n: 0, until: performance.now() + 1500 };
+    this.room = { frames: [], until: performance.now() + 1500 };
   }
 
   private take(x: Float32Array) {
@@ -59,21 +61,23 @@ export class Listener {
     this.level = Math.sqrt(e / x.length);
     const mag = spectrum(this.recent);
     if (this.room) this.learn(mag, now);
-    else this.hit = this.steady.push(detect(mag, this.rate, this.noise), now);
+    else {
+      this.hit = this.steady.push(detect(mag, this.rate, this.noise), now);
+      this.sounding = loudest(mag, this.rate, this.noise) > 0.006;
+    }
     this.onChunk(x, now);
   }
 
   private learn(mag: Float32Array, now: number) {
     const r = this.room!;
     // Someone already playing must not become part of the "room".
-    if (!detect(mag, this.rate)) {
-      for (let k = 0; k < mag.length; k++) r.sum[k] += mag[k];
-      r.rms += this.level; r.n++;
-    }
+    if (!detect(mag, this.rate)) r.frames.push({ mag, rms: this.level });
     if (now < r.until) return;
-    if (r.n > 5) {
-      this.noise = r.sum.map((v) => v / r.n);
-      this.noiseRms = r.rms / r.n;
+    // The quieter half is the room itself, even if a note slipped in.
+    const quiet = r.frames.sort((a, b) => a.rms - b.rms).slice(0, Math.ceil(r.frames.length / 2));
+    if (quiet.length > 5) {
+      this.noise = quiet[0].mag.map((_, k) => quiet.reduce((s, q) => s + q.mag[k], 0) / quiet.length);
+      this.noiseRms = quiet.reduce((s, q) => s + q.rms, 0) / quiet.length;
     }
     this.room = null;
     this.calibrating = false;

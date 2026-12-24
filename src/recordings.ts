@@ -1,10 +1,8 @@
 import { zipSync, strToU8 } from 'fflate';
-import { detect, FRAME, spectrum } from './detect';
 import { isSharedG, sameHit, type Breath, type Hit } from './harp';
 
 export interface Item { id: string; hit: Hit | null; title: string; tip: string }
 export const TAKES = 3;
-export const SECONDS = 2;
 
 const breaths: Breath[] = ['blow', 'draw'];
 export const ITEMS: Item[] = [
@@ -15,26 +13,22 @@ export const ITEMS: Item[] = [
     const holes = size === 1 ? [h] : [h, h + 1];
     return {
       id: `${breath}_${holes.join('-')}`, hit: { holes, breath }, title: '',
-      tip: size === 1 ? 'Cover the holes beside it with your fingers if that helps.' : 'Play both holes together, on purpose.',
+      tip: '',
     };
   }))),
 ];
 
-export interface Meta { file: string; session: string; item: string; take: number; rate: number; heard: string; agreed: boolean; noiseSuppression?: boolean; echoCancellation?: boolean | string }
+/** Three rounds of single notes, then two holes together, then room sounds. */
+export const PARTS = ['Single notes', 'Two holes together', 'Room sounds'];
+const partOf = (i: Item) => (!i.hit ? 2 : i.hit.holes.length - 1);
+export const SEQUENCE = Array.from({ length: TAKES }, (_, t) => [0, 1, 2].flatMap((p) =>
+  ITEMS.filter((i) => partOf(i) === p).map((item) => ({ item, take: t + 1, kind: PARTS[p], part: `${t}.${p}` })))).flat();
+
+export interface Meta { file: string; session: string; item: string; take: number; rate: number; heard: string; agreed: boolean; tries?: number; noiseSuppression?: boolean; echoCancellation?: boolean | string }
 export interface Take extends Meta { pcm: Int16Array }
 export const takeFile = (session: string, item: string, take: number) => `${session}/${item}_take${take}.wav`;
 export const hitName = (h: Hit | null) => (h ? `${h.breath}_${h.holes.join('-')}` : 'none');
 
-/** The hole position heard for most of a recording. */
-export function majority(x: Float32Array, rate: number): Hit | null {
-  const count = new Map<string, { n: number; hit: Hit | null }>();
-  for (let at = FRAME; at <= x.length; at += FRAME / 2) {
-    const hit = detect(spectrum(x.subarray(at - FRAME, at)), rate);
-    const c = count.get(hitName(hit)) ?? { n: 0, hit };
-    c.n++; count.set(hitName(hit), c);
-  }
-  return [...count.values()].sort((a, b) => b.n - a.n)[0]?.hit ?? null;
-}
 export const agrees = (heard: Hit | null, want: Hit | null) =>
   want === null || sameHit(heard, want) || (!!heard && isSharedG(heard) && isSharedG(want));
 
@@ -72,7 +66,7 @@ export class Store {
     } catch { this.ready = false; }
     return this.ready;
   }
-  async write(path: string, data: Uint8Array) {
+  private async write(path: string, data: Uint8Array) {
     const r = await fetch(`recordings/${path}`, { method: 'PUT', body: data as Uint8Array<ArrayBuffer> });
     if (!r.ok) throw new Error(`not saved (${r.status})`);
   }
@@ -82,6 +76,12 @@ export class Store {
     await this.write(meta.file, wav(pcm, meta.rate));
     await this.write(LABELS, labelsJson([...next.values()]));
     this.takes = next;
+  }
+  /** Keeps the sound of a missed or skipped note so it can be checked later. Losing one does not matter. */
+  miss(item: string, heard: string, pcm: Int16Array, rate: number) {
+    const d = new Date(), two = (n: number) => String(n).padStart(2, '0');
+    const when = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
+    void this.write(`misses/${when}_wanted_${item}_heard_${heard}.wav`, wav(pcm, rate)).catch(() => {});
   }
   /** One file to share, saved in the same folder. */
   async zip() {

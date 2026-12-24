@@ -1,10 +1,12 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { unzipSync, zipSync } from 'fflate';
 import { Lesson } from '../src/lesson';
 import { SONGS } from '../src/songs';
 import type { Hit } from '../src/harp';
 (globalThis as { window?: unknown }).window ??= {};
-const { agrees, ITEMS, majority, toPcm, wav } = await import('../src/recordings');
+const { ITEMS, SEQUENCE, toPcm, wav } = await import('../src/recordings');
+const { Recorder } = await import('../src/recorder');
+import type { Meta, Take } from '../src/recordings';
 import { chord, tone } from './tones';
 
 const hit = (h: number[], breath: 'blow' | 'draw'): Hit => ({ holes: h, breath });
@@ -26,10 +28,59 @@ test('recording plan has 20 singles, 18 pairs, 3 room sounds', () => {
   expect(ITEMS.filter((i) => i.hit?.holes.length === 2).length).toBe(18);
   expect(new Set(ITEMS.map((i) => i.id)).size).toBe(41);
 });
-test('a take is checked and written as a valid wav', () => {
-  const x = tone(chord([1, 2], 'draw'), { n: 48000 });
-  expect(agrees(majority(x, 48000), hit([1, 2], 'draw'))).toBe(true);
-  expect(agrees(majority(x, 48000), hit([1], 'draw'))).toBe(false);
-  const w = unzipSync(zipSync({ a: wav(toPcm(x), 48000) })).a;
+test('a take is written as a valid wav', () => {
+  const w = unzipSync(zipSync({ a: wav(toPcm(tone(chord([1, 2], 'draw'), { n: 48000 })), 48000) })).a;
   expect(new TextDecoder().decode(w.slice(0, 4))).toBe('RIFF'); expect(w.length).toBe(44 + 96000);
+});
+
+describe('note test', () => {
+  const setup = () => {
+    const saved: Take[] = [], missed: string[] = [];
+    const listener = { rate: 48000, hit: null as Hit | null, sounding: false, settings: {} };
+    const store = { takes: new Map<string, Meta>(), fail: false, put: async (t: Take) => { if (store.fail) throw new Error('disk'); saved.push(t); store.takes.set(t.file, t); }, miss: (item: string, heard: string) => { missed.push(`${item} ${heard}`); } };
+    const r = new Recorder(listener as never, store, '2026-01-01');
+    let t = performance.now();
+    const play = async (h: Hit | null, ms: number, sounding = !!h) => { listener.hit = h as never; listener.sounding = sounding; for (let i = 0; i < ms; i += 20) { r.chunk(new Float32Array(960), (t += 20)); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); } };
+    r.open();
+    return { r, saved, missed, store, play };
+  };
+  const want = (r: InstanceType<typeof Recorder>) => r.item.id;
+  test('waits as long as it takes, then moves on by itself when the note is right', async () => {
+    const { r, saved, play } = setup();
+    await play(null, 20000); expect(want(r)).toBe('blow_1'); expect(r.phase).toBe('listening');
+    await play(hit([1], 'blow'), 1300); expect(r.phase).toBe('right'); expect(saved.length).toBe(1);
+    expect(saved[0].pcm.length / 48000).toBeGreaterThan(1.1);
+    await play(null, 1200); expect(want(r)).toBe('draw_1');
+  });
+  test('asks again after a wrong note, once per try, and still accepts the right one', async () => {
+    const { r, saved, missed, play } = setup();
+    await play(null, 100); await play(hit([2, 3], 'blow'), 3000);
+    expect(r.wrong?.holes).toEqual([2, 3]); expect(r.tries).toBe(1); expect(missed).toEqual(['blow_1 blow_2-3']); expect(saved.length).toBe(0);
+    await play(null, 300); expect(r.wrong).not.toBeNull();
+    await play(hit([1], 'blow'), 1300); expect(saved[0].tries).toBe(2);
+  });
+  test('a short slip or wobble does not count against you', async () => {
+    const { r, play } = setup();
+    await play(null, 100); await play(hit([2], 'blow'), 400); expect(r.wrong).toBeNull();
+    await play(hit([1], 'blow'), 600); await play(null, 120); await play(hit([1], 'blow'), 560); expect(r.phase).toBe('right');
+  });
+  test('2 breathing in and 3 blowing out are the same note, so neither gets stuck', async () => {
+    const { r, play } = setup();
+    r.move(3); expect(want(r)).toBe('draw_2'); await play(null, 100);
+    await play(hit([3], 'blow'), 1300 + 1000 + 1500); expect(want(r)).toBe('blow_3'); // still holding does not pass hole 3
+    expect(r.phase).toBe('listening'); await play(null, 100); await play(hit([2], 'draw'), 1300); expect(r.phase).toBe('right');
+  });
+  test('Next always works and keeps the sound that was missed', async () => {
+    const { r, missed, play } = setup();
+    await play(null, 1500, true); expect(r.unclear).toBe(true);
+    r.move(1); expect(want(r)).toBe('draw_1'); expect(missed).toEqual(['blow_1 skipped']);
+  });
+  test('a drive that is unplugged keeps the take until it can be saved', async () => {
+    const { r, saved, store, play } = setup();
+    store.fail = true; await play(null, 100); await play(hit([1], 'blow'), 1300); expect(r.phase).toBe('unsaved');
+    store.fail = false; await r.retrySave(); expect(saved.length).toBe(1); expect(r.phase).toBe('right');
+  });
+  test('every take in the plan has its own place', () => {
+    expect(SEQUENCE.length).toBe(123); expect(SEQUENCE.slice(0, 20).every((s) => s.item.hit?.holes.length === 1 && s.take === 1)).toBe(true);
+  });
 });
