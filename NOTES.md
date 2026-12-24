@@ -6,8 +6,9 @@
 - [x] Stage 2: guided recorder, built
 - [x] First run in Safari on a Mac: the video shows and the sound bar moves
 - [x] First try with a real harmonica: found and fixed three problems, below
-- [ ] Finish one full round of Test my notes
-- [ ] Stage 3: record every hole, three rounds, on two different days
+- [x] Three full rounds of Test my notes: 114 notes and 9 room sounds
+- [x] Stage 3, day one: every hole recorded, three rounds
+- [ ] Stage 3, day two: one more round on another day
 - [ ] Stage 4: train a small model on day one, and keep it only if it beats the current detector on day two
 - [ ] Stage 5: more songs and practice
 
@@ -63,3 +64,17 @@ The test did not react to notes that the top half of the screen could hear. Five
 These are the same recordings the fix was built from, and only three different notes, so the other holes are still unproven. The speech check gave the same 3 brief false lights in 18 minutes.
 
 The timed quick test and the recorder are now one thing, **Test my notes**: no timer, moves on when the note is right, asks again when it is wrong, and has a Next button.
+
+## 2026-12-24: three full rounds with a real harmonica
+
+Every recording was checked a second way, with a slower and finer look at the pitches than the app uses live.
+
+- **Saved notes:** in all 114, the holes asked for were the ones sounding.
+- **"Try again" moments:** 35 were saved. In 34, a wrong hole or breath really was sounding. In the other, hole 2 was faintly there beside hole 1 and the app showed only hole 1.
+- **Played back through the app:** the right holes showed 98% of the time for single notes and 97% for two holes together. Most of the rest was a brief blank, not a wrong hole.
+
+The app only saves a note once it has recognised it, so the 98% leaves out notes it never recognised.
+
+**A first look at a trained model.** A small neural network learned from two rounds and was tested on the third. It got 98 to 99% of single notes and 96 to 100% of pairs, about the same as the current detector. All of that is from one day, so the choice waits for day two.
+
+**Hole 2 breathing in or hole 3 blowing out?** On this harmonica the two differ slightly in tuning: about 40 hundredths of a semitone sharp for hole 3, and 25 or less for hole 2. If day two shows the same gap, the app can tell them apart.
