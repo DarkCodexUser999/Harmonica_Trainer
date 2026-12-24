@@ -16,7 +16,7 @@ const URL_ = `http://localhost:${PORT}/`;
 const HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 // The only names the app may read or write.
-const NAME = /^(labels\.json|harmonica-recordings\.zip|\d{4}-\d{2}-\d{2}\/[a-z]+_[a-z0-9-]+_take\d\.wav)$/;
+const NAME = /^(labels\.json|tests\/\d{4}-\d{2}-\d{2}_\d{6}\.(wav|json)|harmonica-recordings\.zip|\d{4}-\d{2}-\d{2}\/[a-z]+_[a-z0-9-]+_take\d\.wav)$/;
 const LIMIT = 300e6;
 
 const send = (res, code, text = '') => { res.writeHead(code, { 'content-type': 'text/plain; charset=utf-8' }); res.end(text); };

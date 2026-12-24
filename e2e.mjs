@@ -57,10 +57,27 @@ async function recorder() {
   await p.click('[data-act=pause]').catch(() => {});
   await p.click('#save'); await wait(() => document.querySelector('#notice').textContent.includes('.zip is now'));
   await p.reload(); await p.click('#startBtn'); await p.waitForTimeout(2200); await p.click('#toRecord'); await wait(() => document.querySelector('#recNow').textContent.includes('4 of 123'));
-  const files = fs.readdirSync(home, { recursive: true }).filter((f) => /\.\w+$/.test(f)).map((f) => `${f} ${fs.statSync(path.join(home, f)).size}`);
+  const files = fs.readdirSync(home, { recursive: true }).filter((f) => /\.\w+$/.test(f) && !f.includes('tests')).map((f) => `${f} ${fs.statSync(path.join(home, f)).size}`);
   console.log(files.join('\n')); assert.equal(files.length, 6);
   await b.close();
 }
-try { await Promise.all([lesson(), recorder()]); assert.deepEqual(problems, []); console.log('all good'); }
+async function trial() {
+  const holes = [...Array.from({ length: 10 }, (_, i) => [i + 1]), [1, 2], [2, 3], [4, 5]];
+  const wavFile = mic('test', [S(7), ...holes.flatMap((h) => ['blow', 'draw'].flatMap((b) => [S(1.8), S(3, [h, b]), S(0.2)])), S(12)]);
+  const [b, p] = await open(wavFile + '%noloop');
+  await p.waitForTimeout(1900); await p.click('#toRecord'); await p.click('#test'); await p.waitForTimeout(150);
+  await p.screenshot({ path: `${shots}/test-start.png` });
+  await p.click('[data-act=testStart]'); await p.waitForTimeout(12000); await p.screenshot({ path: `${shots}/test-run.png` });
+  await p.waitForFunction(() => document.querySelector('#recNow').textContent.includes('Test saved'), null, { timeout: 170000 });
+  await p.screenshot({ path: `${shots}/test-saved.png` });
+  const at = path.join(home, 'Recordings/tests'), files = fs.readdirSync(at).sort(); assert.equal(files.length, 2);
+  const log = JSON.parse(fs.readFileSync(path.join(at, files[0]), 'utf8')), size = fs.statSync(path.join(at, files[1])).size;
+  assert(Math.abs((size - 44) / 2 / log.rate - 142) < 1, 'length');
+  let right = 0;
+  log.asked.forEach((a, i) => { const end = log.asked[i + 1]?.at ?? 1e9; if (log.shown.some((s) => s.at >= a.at && s.at < end && (s.hit === a.want || [s.hit, a.want].every((x) => ['blow_3', 'draw_2'].includes(x))))) right++; });
+  console.log('quick test: asked for', log.asked.length - 2, 'and showed', right); assert.equal(right, 26);
+  await b.close();
+}
+try { await Promise.all([lesson(), trial(), recorder()]); assert.deepEqual(problems, []); console.log('all good'); }
 finally { helper.kill(); }
 process.exit(0);

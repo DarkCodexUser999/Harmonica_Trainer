@@ -5,7 +5,8 @@
 - [x] Stage 1: live screen, built
 - [x] Stage 2: guided recorder, built
 - [x] First run in Safari on a Mac: the video shows and the sound bar moves
-- [ ] Try both with a real harmonica
+- [x] Quick test: a timed run that records the sound and what the app showed, to compare later
+- [ ] Try it all with a real harmonica
 - [ ] Stage 3: record every hole on two different days
 - [ ] Stage 4: train a small model on day one, and keep it only if it beats the current detector on day two
 - [ ] Stage 5: more songs and practice

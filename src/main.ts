@@ -6,6 +6,7 @@ import { Lesson, matches } from './lesson';
 import { ITEMS, Store, TAKES } from './recordings';
 import { Recorder } from './recorder';
 import { SONGS } from './songs';
+import { READY, STEPS, Trial } from './trial';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const arrow = (b: Breath, s: number) =>
@@ -17,6 +18,8 @@ const cls = (el: Element, c: string) => { if (el.className !== c) el.className =
 
 const listener = new Listener();
 const store = new Store();
+const trial = new Trial(store);
+let testing = false;
 let stream: MediaStream | null = null;
 let recorder: Recorder;
 let recording = false;
@@ -38,7 +41,7 @@ function lit(): Hit[] {
   const h = listener.hit;
   if (!h) return [];
   if (!isSharedG(h)) return [h];
-  const want = recording ? recorder.item.hit : lesson.note && { holes: [lesson.note.hole], breath: lesson.note.breath };
+  const want = testing ? (trial.phase === 'running' ? trial.step.hit : null) : recording ? recorder.item.hit : lesson.note && { holes: [lesson.note.hole], breath: lesson.note.breath };
   return want && isSharedG(want) ? [want] : SHARED_G;
 }
 
@@ -91,12 +94,32 @@ function drawNext() {
   }).join(''));
 }
 
+const bigHit = (hit: Hit) => `<b class="${hit.breath}-ink">${hit.holes.join(' + ')}</b><span class="${hit.breath}-ink" style="display:contents">${arrow(hit.breath, 40)}<span class="${hit.breath}-ink">${breathWord[hit.breath]}</span></span>`;
+
+function drawTest() {
+  const { phase, step } = trial, on = phase === 'running', hit = on ? step.hit : null, next = STEPS[trial.at + 1];
+  put($('recTitle'), 'Quick test');
+  put($('recNow'), on
+    ? (hit ? bigHit(hit) : `<b class="words">${step.title}</b>`) + `<span class="then">${next ? `then ${next.hit ? `${next.hit.holes.join(' + ')} ${breathWord[next.hit.breath]}` : next.title}` : 'last one'}</span>`
+    : phase === 'saved' ? '<span class="done-ink">Test saved</span>' : `<b class="words">${phase === 'failed' ? 'Not saved yet' : phase === 'saving' ? 'Saving' : 'Play along'}</b>`);
+  put($('recHarp'), harp((x) => (hit?.holes.includes(x) ? { c: hit.breath } : {})));
+  const time = `${Math.floor(trial.left / 60)}:${String(trial.left % 60).padStart(2, '0')} left`;
+  put($('recMsg'), !store.ready ? 'This needs the helper. Close this page and double-click Start Harmonica.'
+    : on ? `${!hit ? (trial.at ? 'Say anything, without playing.' : 'No playing yet.') : trial.into < READY ? 'Get ready…' : 'Play it and hold.'} ${time}`
+    : phase === 'saved' ? 'Tell Claude in the project chat that the test is done.'
+    : phase === 'failed' ? 'Check that your drive is plugged in and has space, then press Save again.'
+    : phase === 'saving' ? 'One moment.' : 'It takes about 2 and a half minutes and moves on by itself. Wrong holes are fine, so just keep going. Only sound is recorded.');
+  const b = (act: string, text: string) => `<button data-act="${act}" class="main">${text}</button>`;
+  put($('recBtns'), !stream ? 'Turn on your camera and mic first.' : !store.ready || phase === 'saving' ? ''
+    : on ? b('testStop', 'Stop without saving') : phase === 'failed' ? b('testSave', 'Save again') : b('testStart', phase === 'saved' ? 'Do it again' : 'Start the test'));
+}
+
 function drawRecorder() {
   const r = recorder;
   const { item, phase } = r, hit = item.hit, total = ITEMS.length * TAKES;
   put($('recTitle'), `Record your sounds, day ${r.day}`);
   put($('recNow'), phase === 'done' ? '<span class="done-ink">All recorded for today</span>' :
-    (hit ? `<b class="${hit.breath}-ink">${hit.holes.join(' + ')}</b><span class="${hit.breath}-ink" style="display:contents">${arrow(hit.breath, 40)}<span class="${hit.breath}-ink">${breathWord[hit.breath]}</span></span>` : `<b>${item.title}</b>`) +
+    (hit ? bigHit(hit) : `<b>${item.title}</b>`) +
     `<span class="then">Take ${r.take + 1} of ${TAKES} · ${r.count} of ${total} done</span>`);
   put($('recHarp'), harp((x) => (hit?.holes.includes(x) && phase !== 'done' ? { c: hit.breath } : {})));
   const msg = {
@@ -119,7 +142,7 @@ function frame() {
   const now = performance.now();
   $('meter').firstElementChild!.setAttribute('style', `transform:scaleX(${Math.min(1, Math.sqrt(listener.level) * 1.8).toFixed(2)})`);
   drawPlaying(now);
-  if (recording) drawRecorder(); else drawNext();
+  if (testing) drawTest(); else if (recording) drawRecorder(); else drawNext();
   requestAnimationFrame(frame);
 }
 
@@ -175,7 +198,8 @@ async function begin(deviceId?: string) {
 
 listener.onChunk = (x, now) => {
   if (listener.calibrating) return;
-  if (recording) recorder.chunk(x, now); else lesson.push(listener.hit, now);
+  if (testing) trial.chunk(x, listener.rate, listener.hit, { noiseRms: listener.noiseRms, mic: listener.settings });
+  else if (recording) recorder.chunk(x, now); else lesson.push(listener.hit, now);
 };
 
 // ---------- controls ----------
@@ -191,15 +215,20 @@ $('mic').onchange = () => void begin($<HTMLSelectElement>('mic').value);
 $('now').onclick = (e) => { if ((e.target as Element).closest('[data-again]')) { lesson = new Lesson(lesson.song); } };
 $('track').onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-i]'); if (b) { lesson.jump(+b.dataset.i!); miss = null; } };
 
-const show = (rec: boolean) => {
-  recording = rec; miss = null;
+const show = (rec: boolean, test = false) => {
+  recording = rec; testing = test; miss = null; trial.stop();
+  $('save').hidden = test; $('test').textContent = test ? 'Record sounds' : 'Quick test';
   if (rec) recorder.phase === 'done' || recorder.pause(); else recorder.pause();
   $('learn').hidden = rec; $('record').hidden = !rec;
 };
 $('toRecord').onclick = () => { show(true); void store.load().then(() => recorder.toFirstGap()); };
+$('test').onclick = () => { show(true, !testing); void store.load().then(() => recorder.toFirstGap()); };
 $('toLearn').onclick = () => { show(false); recorder.toFirstGap(); };
 $('recBtns').onclick = (e) => {
   const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act;
+  if (act === 'testStart') trial.start();
+  if (act === 'testStop') trial.stop();
+  if (act === 'testSave') void trial.save();
   if (act === 'start') recorder.start();
   if (act === 'pause') recorder.pause();
   if (act === 'keep') void recorder.keep();

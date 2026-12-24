@@ -72,7 +72,7 @@ export class Store {
     } catch { this.ready = false; }
     return this.ready;
   }
-  private async write(path: string, data: Uint8Array) {
+  async write(path: string, data: Uint8Array) {
     const r = await fetch(`recordings/${path}`, { method: 'PUT', body: data as Uint8Array<ArrayBuffer> });
     if (!r.ok) throw new Error(`not saved (${r.status})`);
   }
