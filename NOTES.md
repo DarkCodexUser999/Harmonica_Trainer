@@ -101,7 +101,21 @@ The model is slightly ahead, mostly because it goes blank less often. Neither li
 - **Play song** plays from start to finish. Notes flow down onto the holes, with a longer block for a longer note. Turn the sound off to play along yourself: notes caught in time turn green and are counted at the end. Slow, Normal and Fast change the speed.
 - While its own sound is on, the app does not listen, so it can't count itself.
 - **+ Add a song** in the song list takes hole numbers, sargam or letters. Sargam and letters are moved to where the harmonica has all the notes. Bent notes in hole numbers are refused with a message, because the app can't hear bends. Songs are saved in `My songs` beside Start Harmonica, and stay out of this repository.
-- **Amazing Grace** is new. It is old enough for anyone to use. Newer songs are still under copyright, so their notes are not in this repository.
+- Newer songs are still under copyright, so their notes are not in this repository.
 - **The model was overfitting.** F1 was 99.7% on the harmonica it learned from and 64.2% on others. With more harmonicas in the training it reached 92.4% on ones it had not heard. All numbers are in [MODEL.md](MODEL.md).
 - Playing along was tested only with computer-made notes.
 - **Test my notes** now stops after each round and offers another, up to nine in one day. Every round is kept.
+
+## 2026-12-24: the practice path
+
+| Level | Steps | Hold each note |
+| --- | --- | --- |
+| Beginner | In and out on one hole, find hole 1, low holes, middle holes, first scale, Hot Cross Buns | 1 second |
+| Intermediate | Two holes together, the train, skip a hole, zigzag scale, high holes, Lightly Row in time | half a second |
+| Advanced | Broken chords, big jumps, second position, a blues riff, Ode to Joy in pairs, the long run in time | a moment |
+
+- The order follows what beginner courses teach: [single notes and the train](https://harmonicatime.com/content/step-1/), [chords, then single notes, then harder skips](https://www.harmonica.com/lessons-overview/), and [positions last](https://www.learntheharmonica.com/post/how-to-play-harmonica-7-step-beginner-plan). The exercises were written for this app.
+- Any step can be opened at any time. The next one is marked. A step counts as finished when every note was played, or, for the two timed steps, when 70% were caught in time.
+- Bending is what those courses teach next. It is left out because the app can't hear bends yet.
+- Songs now have London Bridge, Oh! Susanna, Yankee Doodle and Silent Night, picked from beginner song lists and free for anyone to use. Amazing Grace is gone.
+- The practice steps were tested with computer-made notes, not yet with a real harmonica.

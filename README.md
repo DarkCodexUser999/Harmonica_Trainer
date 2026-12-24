@@ -5,7 +5,8 @@ A practice screen for complete beginners with a 10-hole harmonica in C. It shows
 ![The practice screen, with the camera off](docs/screen.png)
 
 - **You're playing:** the holes it hears, blow out or breathe in, and a tip when you miss.
-- **Play next:** a second harmonica that shows the next note. It waits until you play it cleanly. Choose a practice or a song, and press **Hear line** to listen to the line first.
+- **Practice:** a path of 18 short steps, from Beginner 1 to Advanced 6. Finish one and it points you to the next. Your ticks are saved.
+- **Songs:** a second harmonica shows the next note and waits until you play it cleanly. Press **Hear line** to listen to the line first.
 - **Play song:** the whole song, with notes flowing down onto the holes. Turn the sound off to play along and see how many notes you catch.
 - **Add a song:** type or paste hole numbers, sargam or letters. Songs are saved in `My songs` on your own drive.
 - **Test my notes:** one note at a time. It listens until you play, moves on by itself when the note is right, and asks you to try again when it isn't. The sounds are saved to teach the app your own harmonica.
@@ -29,12 +30,16 @@ Your recordings are saved in a `Recordings` folder next to Start Harmonica. This
 
 ## How it works
 
+To read the code, start with `src/practice.ts` and `src/songs.ts`, then `src/main.ts`, then `src/detect.ts`.
+
 | Part | What it does |
 | --- | --- |
 | `helper/` | Start Harmonica, and a small helper that only this Mac can reach. It opens Safari and saves recordings. |
 | `src/audio.ts` | Listens to the microphone and learns the sound of the quiet room. |
 | `src/detect.ts` | Compares the sound with every place your mouth can cover: 1 to 3 holes side by side, blowing or drawing. |
-| `src/lesson.ts`, `src/songs.ts` | The practices, and the rules for moving to the next note. |
+| `src/practice.ts` | The practice path: every step, its notes and its advice. |
+| `src/songs.ts` | The songs, and reading the ones you add. |
+| `src/lesson.ts` | The rules for moving to the next note. |
 | `src/player.ts`, `src/flow.ts` | Plays a line or a whole song, and draws the flowing notes. |
 | `src/recorder.ts`, `src/recordings.ts` | Test my notes, and saving its sounds. |
 | `src/main.ts`, `src/style.css` | The screen. |

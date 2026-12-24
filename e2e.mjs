@@ -32,6 +32,7 @@ async function open(wav) {
 const text = (p, s) => p.textContent(s);
 async function lesson() {
   const [b, p] = await open(mic('play', [S(3.2), S(1.4, [[1], 'blow']), S(0.4), S(1.2, [[2, 3], 'blow']), S(0.4), S(1.2, [[1], 'draw']), S(0.4), S(1.4, [[1], 'blow']), S(3)]) + '%noloop');
+  await p.click('[data-step=b-hole1]'); await p.click('[data-start]');
   const seen = [], end = Date.now() + 13500;
   while (Date.now() < end) { const s = await text(p, '#card strong'); if (s !== seen.at(-1)) { seen.push(s); if (s.includes('2 + 3')) await p.screenshot({ path: `${shots}/play.png` }); } await p.waitForTimeout(25); }
   console.log('lesson heard:', seen.join(' > '));
@@ -67,7 +68,7 @@ async function songs() {
   // The first line of Mary Had a Little Lamb, with the first note repeated properly.
   const line = [[5, 'blow'], [4, 'draw'], [4, 'blow'], [4, 'draw'], [5, 'blow'], [5, 'blow'], [5, 'blow']];
   const [b, p] = await open(mic('mary', [S(11), ...line.flatMap(([h, d]) => [S(0.6, [[h], d]), S(0.3)]), S(20)]) + '%noloop');
-  await p.waitForTimeout(1900); await p.selectOption('#song', 'mary'); await p.waitForTimeout(100);
+  await p.waitForTimeout(1900); await p.click('#tabSongs'); await p.selectOption('#song', 'mary'); await p.waitForTimeout(100);
   assert.equal(await p.locator('#track button:not(.line)').count(), 7);
   await p.click('#hear'); await p.waitForTimeout(1200); await p.screenshot({ path: `${shots}/hear.png` });
   assert.equal(await text(p, '#card strong'), 'Listen first'); assert.equal(await p.locator('#live .blow, #live .draw').count(), 0);
@@ -78,11 +79,30 @@ async function songs() {
   for (const [id, n] of [['ode', 15], ['frere', 8]]) { await p.selectOption('#song', id); await p.waitForTimeout(60); assert.equal(await p.locator('#track button:not(.line)').count(), n); assert(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.querySelector('#track').scrollWidth <= document.querySelector('#track').clientWidth), `${id} fits`); await p.screenshot({ path: `${shots}/${id}.png` }); }
   console.log('songs: played a line, moved to the next'); await b.close();
 }
+async function practice() {
+  // Beginner 1 from start to end, then Intermediate 6 in time.
+  const steps = [1, 0, 1, 0, 1, 0, 1, 0].map((out) => [[4], out ? 'blow' : 'draw']);
+  const row = [[6, 'blow', 1], [5, 'blow', 1], [5, 'blow', 2], [5, 'draw', 1], [4, 'draw', 1], [4, 'draw', 2], [4, 'blow', 1], [4, 'draw', 1], [5, 'blow', 1], [5, 'draw', 1], [6, 'blow', 1], [6, 'blow', 1], [6, 'blow', 2],
+    [6, 'blow', 1], [5, 'blow', 1], [5, 'blow', 2], [5, 'draw', 1], [4, 'draw', 1], [4, 'draw', 2], [4, 'blow', 1], [5, 'blow', 1], [6, 'blow', 1], [6, 'blow', 1], [4, 'blow', 4]];
+  const [b, p] = await open(mic('practice', [S(4), ...steps.flatMap((n) => [S(1.4, n), S(0.4)]), S(6), ...row.flatMap(([h, d, n]) => [S(0.62 * n - 0.08, [[h], d]), S(0.08)]), S(30)]) + '%noloop');
+  const t0 = Date.now(); await p.waitForTimeout(1500); await p.screenshot({ path: `${shots}/path.png` });
+  const fits = () => p.evaluate(() => document.documentElement.scrollHeight <= innerHeight); assert(await fits(), 'path fits');
+  await p.click('[data-start]'); await p.waitForSelector('[data-up]', { timeout: 20000 });
+  assert.equal(await text(p, '[data-up]'), 'Next: Beginner 2'); await p.screenshot({ path: `${shots}/step-done.png` });
+  await p.waitForTimeout(200); assert.deepEqual(JSON.parse(fs.readFileSync(`${home}/practice-progress.json`, 'utf8')), { 'b-breath': 1 });
+  await p.click('#toPath'); await p.waitForTimeout(150); assert.equal(await text(p, '[data-step=b-breath]'), '✓'); assert(await p.locator('[data-step=b-hole1].next').count());
+  await p.click('[data-step=i-pairs]'); await p.click('[data-start]'); await p.waitForTimeout(80); await p.screenshot({ path: `${shots}/pairs.png` }); await p.click('#toPath');
+  await p.click('[data-step=i-time]'); await p.waitForTimeout(4000 + 14400 + 6000 - 3000 - (Date.now() - t0)); await p.click('[data-start]');
+  await p.waitForFunction(() => document.querySelector('#card strong').textContent === 'Song finished', null, { timeout: 40000 });
+  await p.waitForTimeout(150); console.log('practice in time:', await text(p, '#card span')); assert.equal(await text(p, '[data-step=i-time]'), '✓', 'timed step finished');
+  await p.screenshot({ path: `${shots}/path-later.png` }); assert(await fits(), 'path still fits');
+  await p.reload(); await p.waitForTimeout(500); assert.equal(await text(p, '[data-step=i-time]'), '✓', 'remembered'); await b.close();
+}
 async function flow() {
   const tune = [[4, 'blow'], [4, 'draw'], [5, 'blow'], [5, 'draw'], [6, 'blow']];
   const [b, p] = await open(mic('flow', [S(12), ...tune.map(([h, d]) => S(1.24, [[h], d])), S(30)]) + '%noloop');
   const t0 = Date.now();
-  await p.waitForTimeout(1500);
+  await p.waitForTimeout(1500); await p.click('#tabSongs');
   // Adding a song: a clear message for a bend, then sargam that lands on natural holes.
   await p.selectOption('#song', 'add'); await p.fill('#addName', 'My tune'); await p.fill('#addNotes', "4 -3' 5"); await p.click('#addSave');
   await p.waitForFunction(() => document.querySelector('#addMsg').textContent.includes('bent note'));
@@ -101,10 +121,10 @@ async function flow() {
   await p.waitForTimeout(6300); await p.screenshot({ path: `${shots}/flow.png` });
   await p.waitForFunction(() => document.querySelector('#card strong').textContent === 'Song finished', null, { timeout: 9000 });
   const got = await text(p, '#card span'); console.log('flow:', got); assert.equal(got, 'You caught 5 of 5 notes in time.');
-  await p.selectOption('#song', 'grace'); await p.click('#play'); await p.waitForTimeout(5600); await p.screenshot({ path: `${shots}/flow2.png` });
-  await p.reload(); await p.waitForTimeout(500); assert((await p.locator('#song option').allTextContents()).includes('My tune'), 'still there next time');
+  await p.selectOption('#song', 'silent'); await p.click('#play'); await p.waitForTimeout(5600); await p.screenshot({ path: `${shots}/flow2.png` });
+  await p.reload(); await p.waitForTimeout(500); await p.click('#tabSongs'); assert((await p.locator('#song option').allTextContents()).includes('My tune'), 'still there next time');
   await b.close();
 }
-try { await Promise.all(process.env.MIC ? [noteTest()] : [lesson(), noteTest(), songs(), flow()]); assert.deepEqual(problems, []); console.log('all good'); }
+try { await Promise.all(process.env.MIC ? [noteTest()] : [lesson(), noteTest(), songs(), flow(), practice()]); assert.deepEqual(problems, []); console.log('all good'); }
 finally { helper.kill(); }
 process.exit(0);

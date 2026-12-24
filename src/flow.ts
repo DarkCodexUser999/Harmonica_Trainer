@@ -36,13 +36,13 @@ export class Flow {
     player.notes.forEach((n, i) => {
       const a = player.starts[i], b = a + n.beats * player.beat, bottom = h - (a - t) * perSec, top = h - (b - t) * perSec + 4;
       if (top > h || bottom < 0) return;
-      const now = t >= a, got = this.caught.has(i);
+      const left = x(n.holes[0]), wide = x(n.holes.at(-1)!) + cell - left, now = t >= a, got = this.caught.has(i);
       g.globalAlpha = now || got ? 1 : 0.82;
       g.fillStyle = got ? '#6fc48d' : INK[n.breath];
-      g.beginPath(); g.roundRect(x(n.hole), top, cell, bottom - top, Math.min(10, (bottom - top) / 2)); g.fill();
+      g.beginPath(); g.roundRect(left, top, wide, bottom - top, Math.min(10, (bottom - top) / 2)); g.fill();
       if (bottom - top > 17) {
         g.fillStyle = '#151316'; g.font = "600 15px 'Outfit Variable', system-ui, sans-serif";
-        g.fillText(`${n.hole} ${n.breath === 'blow' ? 'out' : 'in'}`, x(n.hole) + cell / 2, Math.min(bottom - 10, h - 10));
+        g.fillText(`${n.holes.join(' + ')} ${n.breath === 'blow' ? 'out' : 'in'}`, left + wide / 2, Math.min(bottom - 10, h - 10));
       }
     });
     g.globalAlpha = 1;

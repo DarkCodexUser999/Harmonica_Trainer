@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { unzipSync, zipSync } from 'fflate';
 import { Lesson } from '../src/lesson';
-import { parseSong, SONGS, tricky } from '../src/songs';
+import { PATH } from '../src/practice';
+import { make, parseSong, SONGS, tricky } from '../src/songs';
 import { LAYOUT } from '../src/harp';
 import type { Hit } from '../src/harp';
 (globalThis as { window?: unknown }).window ??= {};
@@ -20,9 +21,9 @@ test('a repeated note must be played again', () => {
   play(hit([5], 'draw'), 500); expect(l.i).toBe(3);
 });
 test('shared G counts for hole 2 draw', () => {
-  const l = new Lesson(SONGS.find((s) => s.id === 'low')!); l.jump(3);
+  const l = new Lesson(make('Songs', 'g', 'g', ['1 -2'])); l.jump(1);
   for (let t = 0; t < 1200; t += 20) l.push(hit([3], 'blow'), t);
-  expect(l.i).toBe(4);
+  expect(l.i).toBe(2);
 });
 test('recording plan has 20 singles, 18 pairs, 3 room sounds', () => {
   expect(ITEMS.filter((i) => i.hit?.holes.length === 1).length).toBe(20);
@@ -97,7 +98,7 @@ describe('note test', () => {
 
 describe('songs', () => {
   const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-  const spell = (id: string) => SONGS.find((s) => s.id === id)!.notes.map((n) => NAMES[LAYOUT[n.breath][n.hole - 1] % 12]).join('');
+  const spell = (id: string) => [...SONGS, ...PATH].find((s) => s.id === id)!.notes.map((n) => NAMES[LAYOUT[n.breath][n.holes.at(-1)! - 1] % 12]).join('');
   test('the holes play the right tunes', () => {
     expect(spell('mary')).toBe('EDCDEEE' + 'DDDEGG' + 'EDCDEEEE' + 'DDEDC');
     expect(spell('twinkle')).toBe('CCGGAAG' + 'FFEEDDC' + 'GGFFEED' + 'GGFFEED' + 'CCGGAAG' + 'FFEEDDC');
@@ -105,26 +106,36 @@ describe('songs', () => {
     expect(spell('jingle')).toBe('EEEEEEEGCDE' + 'FFFFFEEEE' + 'EDDEDG' + 'EEEEEEEGCDE' + 'FFFFFEEEE' + 'GGFDC');
     expect(spell('saints')).toBe('CEFG' + 'CEFG' + 'CEFGECED' + 'EEDCCEGGF' + 'EFGECDC');
     expect(spell('frere')).toBe('CDECCDEC' + 'EFGEFG' + 'GAGFECGAGFEC' + 'CGCCGC');
+    expect(spell('london')).toBe('GAGFEFG' + 'DEFEFG' + 'GAGFEFG' + 'DGEC');
+    expect(spell('susanna')).toBe('CDEGGAGECDEEDCD' + 'CDEGGAGECDEEDDC' + 'FFAAAGGECD' + 'CDEGGAGECDEEDDC');
+    expect(spell('yankee')).toBe('CCDECED' + 'CCDECB' + 'CCDEFEDC' + 'BGABCC');
+    expect(spell('silent')).toBe('GAGEGAGE' + 'DDBCCG' + 'AACBAGAGE' + 'AACBAGAGE' + 'DDFDBCE' + 'CGEGFDC');
+    expect(spell('b-tune')).toBe('EDC' + 'EDC' + 'CCCCDDDD' + 'EDC');
+    expect(spell('b-scale')).toBe('CDEFGABC' + 'CBAGFEDC');
+    expect(spell('i-zigzag')).toBe('CEDFEGFAGBAC' + 'CABGAFGEFDEC');
+    expect(spell('i-time')).toBe('GEEFDD' + 'CDEFGGG' + 'GEEFDD' + 'CEGGC');
+    expect(spell('a-second')).toBe('GBCDEFG' + 'GFEDCBG');
+    expect(spell('a-double')).toBe('EEFGGFED' + 'CCDEEDD');
     expect(spell('birthday')).toBe('GGAGCB' + 'GGAGDC' + 'GGGECBA' + 'FFECDC');
   });
   test('every line fits on one row, and whole songs fill whole bars', () => {
-    for (const s of SONGS) s.lines.forEach((from, i) => expect((s.lines[i + 1] ?? s.notes.length) - from).toBeLessThanOrEqual(15));
-    for (const [id, bar] of [['mary', 4], ['ode', 4], ['jingle', 4], ['twinkle', 4], ['frere', 4], ['birthday', 3], ['saints', 4]] as const)
+    for (const s of [...SONGS, ...PATH]) s.lines.forEach((from, i) => expect((s.lines[i + 1] ?? s.notes.length) - from).toBeLessThanOrEqual(15));
+    for (const [id, bar] of [['mary', 4], ['ode', 4], ['jingle', 4], ['twinkle', 4], ['frere', 4], ['birthday', 3], ['london', 4], ['susanna', 4], ['yankee', 4], ['silent', 3], ['saints', 4]] as const)
       expect(SONGS.find((s) => s.id === id)!.notes.reduce((n, x) => n + x.beats, 0) % bar, id).toBe(0);
   });
   test('my tricky notes come from the ones that took more tries', () => {
     const take = (item: string, tries: number) => ({ file: item, session: '', item, take: 1, rate: 48000, heard: '', agreed: true, tries });
     expect(tricky([take('blow_1', 1), take('blow_2-3', 4)])).toBeNull();
     const s = tricky([take('draw_5', 2), take('draw_5', 2), take('blow_8', 2), take('blow_1', 1)])!;
-    expect(s.notes.slice(0, 4).map((n) => (n.breath === 'draw' ? -n.hole : n.hole))).toEqual([-5, 8, -5, 8]); expect(s.notes.length).toBe(12);
+    expect(s.notes.slice(0, 4).map((n) => (n.breath === 'draw' ? -n.holes[0] : n.holes[0]))).toEqual([-5, 8, -5, 8]); expect(s.notes.length).toBe(12);
   });
 });
 
 describe('added songs', () => {
-  const holes = (t: string) => parseSong('x', 'x', t).song.notes.map((n) => (n.breath === 'draw' ? -1 : 1) * n.hole);
+  const holes = (t: string) => parseSong('x', 'x', t).song.notes.map((n) => (n.breath === 'draw' ? -1 : 1) * n.holes[0]);
   test('hole numbers, with lengths and brackets', () => {
     const { song } = parseSong('x', 'x', '4 -4:2 (5)\n+6');
-    expect(song.notes.map((n) => [n.hole, n.breath, n.beats])).toEqual([[4, 'blow', 1], [4, 'draw', 2], [5, 'blow', 1], [6, 'blow', 1]]);
+    expect(song.notes.map((n) => [n.holes[0], n.breath, n.beats])).toEqual([[4, 'blow', 1], [4, 'draw', 2], [5, 'blow', 1], [6, 'blow', 1]]);
     expect(song.lines).toEqual([0, 3]);
   });
   test('sargam and letters land on the middle holes, with no bends', () => {
@@ -137,11 +148,27 @@ describe('added songs', () => {
   });
   test('says which notes were changed or cannot be read', () => {
     expect(parseSong('x', 'x', 'C C# D D# E F F# G').changed).toBeGreaterThan(0);
-    for (const [t, why] of [["4 -3'", /bent/], ['4 11', /not a hole/], ['4 hello', /can't read/], ['4:99', /length/], ['  ', /at least one/]] as const) expect(() => parseSong('x', 'x', t)).toThrow(why);
+    for (const [t, why] of [["4 -3'", /bent/], ['4 11', /not a hole/], ['4+6', /side by side/], ['4 hello', /can't read/], ['4:99', /length/], ['  ', /at least one/]] as const) expect(() => parseSong('x', 'x', t)).toThrow(why);
   });
   test('long rows are cut to fit the screen', () => {
     const { song } = parseSong('x', 'x', Array(40).fill('4').join(' '));
     expect(song.notes.length).toBe(40);
     song.lines.forEach((a, i) => expect((song.lines[i + 1] ?? 40) - a).toBeLessThanOrEqual(15));
+  });
+});
+
+describe('practice path', () => {
+  test('three levels in order, each step with its own name and only holes that sit side by side', () => {
+    expect(PATH.map((p) => p.label.split(' ')[0]).filter((l, i, a) => l !== a[i - 1])).toEqual(['Beginner', 'Intermediate', 'Advanced']);
+    expect(new Set(PATH.map((p) => p.id)).size).toBe(PATH.length);
+    for (const n of PATH.flatMap((p) => p.notes)) { expect(n.holes.every((h, i) => h >= 1 && h <= 10 && (!i || h === n.holes[i - 1] + 1))).toBe(true); }
+  });
+  test('two holes together must both sound', () => {
+    const l = new Lesson(PATH.find((p) => p.id === 'i-pairs')!);
+    for (let t = 0; t < 1000; t += 20) l.push(hit([1], 'blow'), t); expect(l.i).toBe(0);
+    for (let t = 1000; t < 1800; t += 20) l.push(hit([1, 2], 'blow'), t); expect(l.i).toBe(1);
+  });
+  test('jumping over notes does not count as finishing', () => {
+    const l = new Lesson(PATH[0]); l.jump(3); expect(l.skipped).toBe(true); l.jump(0); expect(l.skipped).toBe(false);
   });
 });

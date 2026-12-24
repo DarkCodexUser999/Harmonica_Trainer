@@ -29,12 +29,18 @@
       <div id="card"><strong></strong><span></span><small></small></div>
     </section>
     <section class="panel" id="learn">
-      <div class="row" id="learnBar"><h2 id="learnTitle">Play next</h2><div class="tools" id="learnTools"><select id="song" aria-label="Song or practice"></select><button id="hear">Hear line</button><button id="play">Play song</button><button id="toRecord">Test my notes</button></div>
+      <div class="row" id="learnBar">
+        <div class="tabs" id="tabs"><button id="tabPractice">Practice</button><button id="tabSongs">Songs</button></div>
+        <div class="title" id="titleBar"><button id="toPath" aria-label="Back to all practices">&#8249;</button><h2 id="learnTitle"></h2></div>
+        <div class="tools" id="pathTools"><button id="toRecord">Test my notes</button></div>
+        <div class="tools" id="learnTools"><select id="song" aria-label="Song"></select><button id="hear">Hear line</button><button id="play">Play song</button></div>
         <div id="flowBar" class="tools" hidden>
         <button id="sound" aria-pressed="true">Sound on</button>
         <select id="speed" aria-label="Speed"><option value="0.9">Slow</option><option value="0.62" selected>Normal</option><option value="0.45">Fast</option></select>
         <button id="stop" class="main">Stop</button>
-      </div></div>
+        </div>
+      </div>
+      <div id="path"></div>
       <canvas id="flow" role="img" aria-label="Notes flowing towards the harmonica" hidden></canvas>
       <div id="now"></div>
       <div id="hold"><i></i></div>

@@ -15,6 +15,7 @@ const IDLE_MS = Number(process.env.HARMONICA_IDLE ?? 120000);
 const URL_ = `http://localhost:${PORT}/`;
 const HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
+const PROGRESS = 'practice-progress.json';
 const SONGS = path.join(HOME, 'My songs');
 const SONG = /^[^/\\\0.][^/\\\0]{0,60}\.txt$/;
 // The only names the app may read or write.
@@ -66,6 +67,17 @@ async function handle(req, res) {
     await fs.access(HOME);
     const data = await fs.readFile(path.join(RECORDINGS, name));
     res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' });
+    return res.end(data);
+  }
+  if (url === '/progress') {
+    if (req.method === 'PUT') {
+      if (!req.headers.origin) return send(res, 403);
+      await save(HOME, PROGRESS, req);
+      return send(res, 204);
+    }
+    if (req.method !== 'GET') return send(res, 405);
+    const data = await fs.readFile(path.join(HOME, PROGRESS));
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     return res.end(data);
   }
   if (url === '/songs' && req.method === 'GET') {

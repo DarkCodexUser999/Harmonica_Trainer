@@ -7,7 +7,8 @@ import { MAX_ROUNDS, Store } from './recordings';
 import { Recorder } from './recorder';
 import { Player } from './player';
 import { Flow } from './flow';
-import { parseSong, SONGS, tricky, type Song } from './songs';
+import { LEVELS, PASS, PATH, Progress, type Step } from './practice';
+import { parseSong, SONGS, tricky, type Note, type Song } from './songs';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const arrow = (b: Breath, s: number) =>
@@ -30,6 +31,13 @@ let recording = false;
 
 const remembered = (() => { try { return localStorage.getItem('song'); } catch { return null; } })();
 let lesson = new Lesson(SONGS.find((s) => s.id === remembered) ?? SONGS[0]);
+const progress = new Progress();
+/** What the lower half shows: the practice path, one practice step, or a song. */
+let view: 'path' | 'step' | 'song' = 'path';
+let picked: Step = PATH[0]; // the step chosen on the path
+let mine: Step | null = null; // made from the notes that were hard in Test my notes
+/** The note to play now, when something is being played. */
+const wanted = (): Note | null => (recording || view === 'path' ? null : flow ? lesson.song.notes[player.at ?? 0] : lesson.note);
 let miss: { head: string; tip: string; until: number } | null = null;
 
 // ---------- drawing ----------
@@ -38,14 +46,15 @@ const harp = (cell: (n: number) => { c?: string; tag?: string }) =>
     const { c = '', tag } = cell(i + 1);
     return `<div class="hole ${c}">${i + 1}${tag ? `<small>${tag}</small>` : ''}</div>`;
   }).join('')}</div>`;
-const say = (h: Hit) => `${h.holes.length > 1 ? 'holes' : 'hole'} ${h.holes.join(' + ')}, ${h.breath}`;
+const named = (h: { holes: number[] }) => `${h.holes.length > 1 ? 'holes' : 'hole'} ${h.holes.join(' + ')}`;
+const say = (h: Hit) => `${named(h)}, ${h.breath}`;
 
 /** Which holes to light. The shared G follows the lesson when it can, else shows both. */
 function lit(): Hit[] {
   const h = listener.hit;
   if (!h || sounding()) return [];
   if (!isSharedG(h)) return [h];
-  const want = recording ? recorder.item.hit : lesson.note && { holes: [lesson.note.hole], breath: lesson.note.breath };
+  const want: Hit | null = recording ? recorder.item.hit : wanted();
   return want && isSharedG(want) ? [want] : SHARED_G;
 }
 
@@ -59,27 +68,27 @@ function advice(h: Hit, want: Hit): string {
 }
 
 function drawPlaying(now: number) {
-  const on = lit(), listen = sounding(), n = recording || listen ? null : flow ? lesson.song.notes[player.at ?? 0] : lesson.note, h = listen ? null : listener.hit;
-  put($('live'), harp((x) => ({ c: `${on.find((o) => o.holes.includes(x))?.breath ?? ''}${n?.hole === x ? ' aim' : ''}` })));
+  const on = lit(), listen = sounding(), n = listen ? null : wanted(), h = listen ? null : listener.hit;
+  put($('live'), harp((x) => ({ c: `${on.find((o) => o.holes.includes(x))?.breath ?? ''}${n?.holes.includes(x) ? ' aim' : ''}` })));
   for (const [id, b] of [['lampBlow', 'blow'], ['lampDraw', 'draw']] as const) {
     put($(id), `${arrow(b, 22)}<span>${breathWord[b]}</span>`);
     cls($(id), `lamp ${b}${on.some((o) => o.breath === b) ? ' on' : ''}`);
   }
   let kind = '', head = 'Listening', tip = 'Play any hole.', goal = '';
-  if (n) { tip = `Play hole ${n.hole}: ${breathWord[n.breath].toLowerCase()}.`; goal = flow ? `${flow.caught.size} notes caught so far` : `Goal: hole ${n.hole}, ${n.breath}, held for ${lesson.song.holdWords}`; }
+  if (n) { tip = `Play ${named(n)}: ${breathWord[n.breath].toLowerCase()}.`; goal = flow ? `${flow.caught.size} notes caught so far` : `Goal: ${say(n)}, held for ${lesson.song.holdWords}`; }
   if (listen) { head = 'Listen first'; tip = flow ? 'Turn the sound off to play along yourself.' : 'Your turn comes when it stops.'; }
   else if (!stream) { head = 'Ready when you are'; tip = 'Turn on your camera and mic to begin.'; }
   else if (listener.calibrating) { head = 'Stay quiet for a moment'; tip = 'Learning what your room sounds like.'; }
   else if (h) {
     head = `Heard: ${on.map(say).join(' or ')}`; tip = '';
-    if (!recording && !flow && lesson.carry) { kind = 'good'; tip = 'Clean note.'; }
+    if (view !== 'path' && !recording && !flow && lesson.carry) { kind = 'good'; tip = 'Clean note.'; }
     else if (n && matches(h, n)) { kind = 'good'; tip = h.cents < -30 ? 'Right hole, a little low. Relax your mouth.' : 'Right. Hold it there.'; }
-    else if (n) { kind = 'miss'; tip = advice(on.find((o) => o.breath === n.breath) ?? on[0], { holes: [n.hole], breath: n.breath }); miss = { head, tip, until: now + 1500 }; }
+    else if (n) { kind = 'miss'; tip = advice(on.find((o) => o.breath === n.breath) ?? on[0], n); miss = { head, tip, until: now + 1500 }; }
     if (kind === 'good') miss = null;
   } else if (miss && now < miss.until && n) { kind = 'miss'; ({ head, tip } = miss); }
-  else if (result && !flow && !recording && lesson.i === 0) { kind = 'good'; head = 'Song finished'; tip = result; }
-  else if (lesson.done && !recording) {
-    kind = 'good'; head = 'You finished it'; tip = 'Choose Play again, or pick something new.';
+  else if (result && !flow && !recording && (view === 'path' || lesson.i === 0)) { kind = 'good'; head = 'Song finished'; tip = result; }
+  else if (lesson.done && !recording && view !== 'path') {
+    kind = 'good'; head = 'You finished it'; tip = view === 'step' ? 'Go to the next step, or play it again.' : 'Choose Play again, or pick something new.';
     goal = `${lesson.song.notes.length - lesson.retried.size} of ${lesson.song.notes.length} notes were clean first time`;
   }
   cls($('card'), kind);
@@ -89,24 +98,38 @@ function drawPlaying(now: number) {
 function drawFlow() {
   flow!.draw();
   if (!player.on) return endFlow(true);
-  const n = lesson.song.notes[player.at!], waiting = player.now! < 0;
-  put($('guide'), harp((x) => (n.hole === x ? { c: waiting ? `next-${n.breath}` : n.breath, tag: n.breath === 'blow' ? 'out' : 'in' } : {})));
+  const n = lesson.song.notes[player.at ?? 0], waiting = player.now! < 0;
+  put($('guide'), harp((x) => (n.holes.includes(x) ? { c: waiting ? `next-${n.breath}` : n.breath, tag: n.breath === 'blow' ? 'out' : 'in' } : {})));
+}
+
+/** The step after this one on the path, if there is one. */
+const after = (s: Song) => PATH[PATH.findIndex((p) => p.id === s.id) + 1] as Step | undefined;
+
+function drawPath() {
+  const next = progress.next, s = picked, best = progress.best[s.id];
+  const rows = [...LEVELS.map((l) => [l, PATH.filter((p) => p.level === l)] as const), ...(mine ? [['For you', [mine]] as const] : [])];
+  put($('path'), `<div id="steps">${rows.map(([name, steps]) => `<div class="level"><span>${name}</span><div class="chain">${steps.map((p, i) => {
+    const done = progress.has(p.id);
+    return `<button data-step="${p.id}" class="${done ? 'done' : ''}${p === next ? ' next' : ''}" aria-pressed="${p === s}" aria-label="${p.label}: ${p.name}${done ? ', finished' : p === next ? ', next' : ''}">${done ? '✓' : p === mine ? '★' : i + 1}</button>`;
+  }).join('')}</div></div>`).join('')}</div>
+  <div id="stepInfo"><div><strong>${s.label}${s === mine ? '' : `: ${s.name}`}</strong><p>${s.how}</p>${best === undefined ? '' : `<small>Finished. Best: ${Math.round(best * s.notes.length)} of ${s.notes.length} notes ${s.timed ? 'in time' : 'clean first time'}</small>`}</div>
+  <div class="go"><button class="main" data-start>${best === undefined ? 'Start' : 'Play again'}</button>${s.lesson ? `<a href="${s.lesson}" target="_blank" rel="noreferrer">Web lesson</a>` : ''}</div></div>`);
 }
 
 function drawNext() {
-  const { notes, lines } = lesson.song, heard = player.at, at = heard ?? lesson.i, n = notes[at] ?? null, after = notes[at + 1], { line } = lesson;
+  const { notes, lines } = lesson.song, heard = player.at, at = heard ?? lesson.i, n = notes[at] ?? null, then = notes[at + 1], { line } = lesson, up = view === 'step' ? after(lesson.song) : undefined;
   put($('hear'), heard === null ? 'Hear line' : 'Stop');
   put($('now'), n
-    ? `<b class="${n.breath}-ink">${n.hole}</b><span class="${n.breath}-ink" style="display:contents">${arrow(n.breath, 46)}<span class="${n.breath}-ink">${breathWord[n.breath]}</span></span>` +
-      (after ? `<span class="then ${after.breath}-ink"><i>then</i> ${after.hole} ${arrow(after.breath, 16)} ${breathWord[after.breath]}</span>` : '')
-    : `<span class="done-ink">Finished</span><button class="main" data-again>Play again</button>`);
+    ? `<b class="${n.breath}-ink">${n.holes.join('+')}</b><span class="${n.breath}-ink" style="display:contents">${arrow(n.breath, 46)}<span class="${n.breath}-ink">${breathWord[n.breath]}</span></span>` +
+      (then ? `<span class="then ${then.breath}-ink"><i>then</i> ${then.holes.join('+')} ${arrow(then.breath, 16)} ${breathWord[then.breath]}</span>` : '')
+    : `<span class="done-ink">Finished</span>${up ? `<button class="main" data-up>Next: ${up.label}</button>` : ''}<button${up ? '' : ' class="main"'} data-again>Play again</button>`);
   $('hold').firstElementChild!.setAttribute('style', `transform:scaleX(${lesson.held.toFixed(2)})`);
-  put($('guide'), harp((x) => n?.hole === x ? { c: n.breath, tag: n.breath === 'blow' ? 'out' : 'in' }
-    : after?.hole === x && n ? { c: `next-${after.breath}`, tag: 'next' } : {}));
+  put($('guide'), harp((x) => n?.holes.includes(x) ? { c: n.breath, tag: n.breath === 'blow' ? 'out' : 'in' }
+    : then?.holes.includes(x) && n ? { c: `next-${then.breath}`, tag: 'next' } : {}));
   const label = lines.length > 1 ? `<button class="line" data-i="${lines[(line.at + 1) % lines.length]}" aria-label="Line ${line.at + 1} of ${lines.length}. Go to the next line">Line ${line.at + 1}/${lines.length}</button>` : '';
   put($('track'), label + notes.slice(line.from, line.to).map((t, k) => {
     const i = line.from + k, state = i === at ? `cur ${t.breath}-ink` : i < lesson.i ? `past${lesson.retried.has(i) ? ' retry' : ''}` : `${t.breath}-ink`;
-    return `<button data-i="${i}" class="${state}" aria-label="Note ${i + 1}: hole ${t.hole}, ${breathWord[t.breath]}">${t.hole}${arrow(t.breath, 12)}</button>`;
+    return `<button data-i="${i}" class="${state}" aria-label="Note ${i + 1}: ${named(t)}, ${breathWord[t.breath]}">${t.holes.join('+')}${arrow(t.breath, 12)}</button>`;
   }).join(''));
 }
 
@@ -143,7 +166,7 @@ function frame() {
   const now = performance.now();
   $('meter').firstElementChild!.setAttribute('style', `transform:scaleX(${Math.min(1, Math.sqrt(listener.level) * 1.8).toFixed(2)})`);
   drawPlaying(now);
-  if (recording) drawRecorder(); else if (flow) drawFlow(); else drawNext();
+  if (recording) drawRecorder(); else if (flow) drawFlow(); else if (view === 'path') drawPath(); else drawNext();
   requestAnimationFrame(frame);
 }
 
@@ -201,7 +224,10 @@ listener.onChunk = (x, now) => {
   if (listener.calibrating) return;
   if (sounding()) return; // never judge the app's own sound
   if (flow) { flow.hear(listener.hit); return; }
-  if (recording) recorder.chunk(x, now); else lesson.push(listener.hit, now);
+  if (recording) { recorder.chunk(x, now); return; }
+  if (view === 'path' || lesson.done) return;
+  lesson.push(listener.hit, now);
+  if (view === 'step' && lesson.done && !lesson.skipped) progress.finish(lesson.song.id, lesson.score);
 };
 
 // ---------- controls ----------
@@ -212,18 +238,17 @@ function choose(next: Song) {
   lesson = new Lesson(next); miss = null; player.stop();
   try { localStorage.setItem('song', next.id); } catch { /* private window */ }
 }
-const listSongs = () => song.replaceChildren(...(['Practice', 'My songs', 'Songs'] as const).filter((k) => songs.some((s) => s.kind === k)).map((kind) => {
+const listSongs = () => song.replaceChildren(...(['My songs', 'Songs'] as const).filter((k) => songs.some((s) => s.kind === k)).map((kind) => {
   const g = document.createElement('optgroup');
   g.label = kind;
   g.append(...songs.filter((s) => s.kind === kind).map((s) => new Option(s.name, s.id, false, s.id === lesson.song.id)));
   return g;
 }), new Option('+ Add a song…', 'add'));
-/** Adds a practice made from the notes that were hard in Test my notes. */
-function offerTricky() {
-  const mine = tricky(store.takes.values());
-  songs = [...(mine ? [mine] : []), ...own, ...SONGS];
-  const back = songs.find((s) => s.id === remembered);
-  if (back && back !== lesson.song && lesson.song === SONGS[0] && lesson.i === 0 && !stream) lesson = new Lesson(back);
+/** Puts the songs from the drive and the tricky notes in their places. */
+function refresh() {
+  mine = tricky(store.takes.values());
+  if (picked.id === 'tricky') picked = mine ?? PATH[0];
+  songs = [...own, ...SONGS];
   listSongs();
 }
 listSongs();
@@ -239,7 +264,7 @@ async function loadOwn() {
     const list = (await (await fetch('songs')).json()) as { name: string; text: string }[];
     own = list.flatMap(({ name, text }) => { try { return [parseSong(`own:${name}`, name, text).song]; } catch { return []; } });
   } catch { own = []; }
-  offerTricky();
+  refresh();
 }
 $('addCancel').onclick = () => $<HTMLDialogElement>('addSong').close();
 $('addSong').querySelector('form')!.onsubmit = async (e) => {
@@ -265,20 +290,64 @@ function startFlow() {
   if (lesson.i || lesson.carry) lesson = new Lesson(lesson.song);
   flow = new Flow($<HTMLCanvasElement>('flow'), player);
   player.play(listener.wake(), lesson.song.notes, 0, { beat: +$<HTMLSelectElement>('speed').value, lead: 3, muted });
-  flowView(true);
+  arrange();
 }
 function endFlow(finished = false) {
   if (!flow) return;
-  if (finished && player.muted) result = `You caught ${flow.caught.size} of ${lesson.song.notes.length} notes in time.`;
-  flow = null; miss = null; player.stop(); flowView(false);
+  const got = flow.caught.size, all = lesson.song.notes.length;
+  if (finished && player.muted) {
+    result = `You caught ${got} of ${all} notes in time.`;
+    if (view === 'step' && picked.timed) {
+      const need = Math.ceil(all * PASS);
+      if (got >= need) { progress.finish(picked.id, got / all); picked = after(picked) ?? picked; } else result += ` Catch ${need} to finish this step.`;
+    }
+  }
+  flow = null; miss = null; player.stop();
+  if (view === 'step' && (lesson.song as Step).timed) view = 'path'; // the result shows above the path
+  arrange();
 }
-function flowView(on: boolean) {
-  for (const id of ['learnTools', 'now', 'hold', 'track']) $(id).hidden = on;
-  for (const id of ['flowBar', 'flow']) $(id).hidden = !on;
-  $('learnTitle').textContent = on ? lesson.song.name : 'Play next';
+/** Shows the parts that belong to what is on screen. */
+function arrange() {
+  const on = !!flow, path = view === 'path', shown: Record<string, boolean> = {
+    tabs: !on && view !== 'step', titleBar: on || view === 'step', toPath: view === 'step',
+    pathTools: path, path, learnTools: !path && !on, song: view === 'song', flowBar: on, flow: on,
+    now: !path && !on, hold: !path && !on, track: !path && !on, guide: !path,
+  };
+  for (const [id, yes] of Object.entries(shown)) $(id).hidden = !yes;
+  $('learnTitle').textContent = view === 'step' ? (lesson.song as Step).label : lesson.song.name;
+  $('play').textContent = view === 'step' ? 'Play all' : 'Play song';
+  $('tabPractice').setAttribute('aria-pressed', String(path));
+  $('tabSongs').setAttribute('aria-pressed', String(view === 'song'));
   $('sound').textContent = muted ? 'Sound off' : 'Sound on';
   $('sound').setAttribute('aria-pressed', String(!muted));
 }
+let lastSong: Song | null = null;
+function startStep(s: Step) {
+  picked = s; result = ''; miss = null; player.stop();
+  muted = !!s.timed && !!stream;
+  if (s.timed) {
+    if (!stream) notice('Your camera and mic are off, so this plays the tune for you. Turn them on to play along.');
+  }
+  if (view === 'song') lastSong = lesson.song;
+  lesson = new Lesson(s); view = 'step';
+  if (s.timed) startFlow(); else arrange();
+}
+function openPath() {
+  result = ''; miss = null; flow = null; player.stop();
+  if (view === 'song') lastSong = lesson.song;
+  view = 'path'; arrange();
+}
+$('tabPractice').onclick = openPath;
+$('toPath').onclick = openPath;
+$('tabSongs').onclick = () => {
+  muted = false;
+  view = 'song'; choose(lastSong ?? songs.find((s) => s.id === remembered) ?? SONGS[0]); listSongs(); arrange();
+};
+$('path').onclick = (e) => {
+  const t = e.target as Element, id = t.closest<HTMLElement>('[data-step]')?.dataset.step;
+  if (id) picked = [...PATH, ...(mine ? [mine] : [])].find((s) => s.id === id)!;
+  if (t.closest('[data-start]')) startStep(picked);
+};
 $('play').onclick = startFlow;
 $('stop').onclick = () => endFlow();
 $('sound').onclick = () => {
@@ -297,7 +366,7 @@ $('hear').onclick = () => {
 $('startBtn').onclick = () => void begin();
 $('recheck').onclick = () => listener.calibrate();
 $('mic').onchange = () => void begin($<HTMLSelectElement>('mic').value);
-$('now').onclick = (e) => { if ((e.target as Element).closest('[data-again]')) { lesson = new Lesson(lesson.song); } };
+$('now').onclick = (e) => { if ((e.target as Element).closest('[data-up]')) startStep(after(lesson.song)!); else if ((e.target as Element).closest('[data-again]')) lesson = new Lesson(lesson.song); };
 $('track').onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-i]'); if (b) { player.stop(); lesson.jump(+b.dataset.i!); miss = null; } };
 
 const show = (rec: boolean) => {
@@ -306,7 +375,7 @@ const show = (rec: boolean) => {
   $('learn').hidden = rec; $('record').hidden = !rec;
 };
 $('toRecord').onclick = () => { show(true); void store.load().then(() => { if (recording) recorder.open(); }); };
-$('toLearn').onclick = () => { show(false); offerTricky(); };
+$('toLearn').onclick = () => { show(false); refresh(); };
 $('recBtns').onclick = (e) => {
   const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act;
   if (act === 'room') recorder.startRoom(performance.now());
@@ -328,6 +397,8 @@ $('save').onclick = async () => {
 const d = new Date();
 const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 recorder = new Recorder(listener, store, today);
+arrange();
+void progress.load().then(() => { picked = progress.next ?? PATH[0]; });
 void store.load().then(loadOwn);
 new EventSource('alive'); // tells the helper the app is still open
 requestAnimationFrame(frame);

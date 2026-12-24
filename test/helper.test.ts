@@ -48,6 +48,12 @@ test('keeps songs in their own folder', async () => {
   expect((await ask('PUT', '/songs/a.txt', {}, 'x')).code).toBe(403);
   for (const n of ['..%2fx.txt', '.x.txt', 'x.js', 'a%2fb.txt']) expect((await ask('PUT', `/songs/${n}`, mine, 'x')).code).not.toBe(204);
 });
+test('keeps practice progress', async () => {
+  expect((await ask('GET', '/progress')).code).toBe(404);
+  expect((await ask('PUT', '/progress', {}, '{}')).code).toBe(403);
+  expect((await ask('PUT', '/progress', mine, '{"b-breath":1}')).code).toBe(204);
+  expect((await ask('GET', '/progress')).text).toBe('{"b-breath":1}');
+});
 test('refuses other websites, other addresses and other file names', async () => {
   const name = '/recordings/labels.json';
   expect((await ask('PUT', name, { origin: 'https://example.com' }, 'x')).code).toBe(403);

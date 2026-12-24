@@ -41,11 +41,15 @@ export class Player {
     for (const n of notes) {
       const a = this.from + t, b = a + n.beats * beat, fade = Math.min(0.09, (b - a) / 3);
       if (!muted) {
-        const tone = ctx.createOscillator(), vol = ctx.createGain();
-        tone.type = 'sawtooth'; tone.frequency.value = holeHz(n.hole, n.breath);
-        vol.gain.setValueAtTime(0, a); vol.gain.linearRampToValueAtTime(1, a + fade / 2);
-        vol.gain.setValueAtTime(1, b - fade); vol.gain.linearRampToValueAtTime(0, b - fade / 3);
-        tone.connect(vol).connect(soft); tone.start(a); tone.stop(b);
+        const vol = ctx.createGain(), loud = 1 / n.holes.length;
+        for (const h of n.holes) {
+          const tone = ctx.createOscillator();
+          tone.type = 'sawtooth'; tone.frequency.value = holeHz(h, n.breath);
+          tone.connect(vol); tone.start(a); tone.stop(b);
+        }
+        vol.gain.setValueAtTime(0, a); vol.gain.linearRampToValueAtTime(loud, a + fade / 2);
+        vol.gain.setValueAtTime(loud, b - fade); vol.gain.linearRampToValueAtTime(0, b - fade / 3);
+        vol.connect(soft);
       }
       this.starts.push(t); t += n.beats * beat;
     }
