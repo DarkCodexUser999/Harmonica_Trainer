@@ -1,4 +1,5 @@
 import { detect, FRAME, loudest, spectrum, Steady, type Detection } from './detect';
+import type { Model } from './model';
 
 /** Listens to one microphone and turns it into steady hole detections. */
 export class Listener {
@@ -10,6 +11,8 @@ export class Listener {
   sounding = false;
   calibrating = false;
   settings: MediaTrackSettings = {};
+  /** Steps in when the detector goes blank. Null when there is no model file. */
+  model: Model | null = null;
   onChunk: (x: Float32Array, now: number) => void = () => {};
   private ctx: AudioContext | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
@@ -63,7 +66,7 @@ export class Listener {
     const mag = spectrum(this.recent);
     if (this.room) this.learn(mag, now);
     else {
-      this.hit = this.steady.push(detect(mag, this.rate, this.noise), now);
+      this.hit = this.steady.push(detect(mag, this.rate, this.noise) ?? this.model?.hear(mag, this.rate) ?? null, now);
       this.sounding = loudest(mag, this.rate, this.noise) > 0.006;
     }
     this.onChunk(x, now);

@@ -23,7 +23,7 @@
   </section>
   <div id="side">
     <section class="panel">
-      <h2>You're playing</h2>
+      <div class="row" id="playBar"><h2>You're playing</h2><div class="tools"><button id="coach">Coach on</button><button id="voice">Voice off</button></div></div>
       <div id="live" class="harp"></div>
       <div class="lamps"><div id="lampBlow" class="lamp blow"></div><div id="lampDraw" class="lamp draw"></div></div>
       <div id="card"><strong></strong><span></span><small></small></div>
@@ -31,7 +31,7 @@
     <section class="panel" id="learn">
       <div class="row" id="learnBar">
         <div class="tabs" id="tabs"><button id="tabPractice">Practice</button><button id="tabSongs">Songs</button></div>
-        <div class="title" id="titleBar"><button id="toPath" aria-label="Back to all practices">&#8249;</button><h2 id="learnTitle"></h2></div>
+        <div class="title" id="titleBar"><button id="toPath" aria-label="All lessons">&#9776;</button><button id="prev">Previous</button><h2 id="learnTitle"></h2><button id="next">Next</button></div>
         <div class="tools" id="pathTools"><button id="toRecord">Test my notes</button></div>
         <div class="tools" id="learnTools"><select id="song" aria-label="Song"></select><button id="hear">Hear line</button><button id="play">Play song</button></div>
         <div id="flowBar" class="tools" hidden>
@@ -56,6 +56,11 @@
     </section>
   </div>
 </main>
+<dialog id="sheet" aria-labelledby="sheetTitle">
+  <div class="row"><h2 id="sheetTitle"></h2><button id="sheetClose">Close</button></div>
+  <p>Press a line to play from there. Blue is blow out, orange is breathe in.</p>
+  <div id="sheetLines"></div>
+</dialog>
 <dialog id="addSong" aria-labelledby="addTitle">
   <form method="dialog">
     <h2 id="addTitle">Add a song</h2>

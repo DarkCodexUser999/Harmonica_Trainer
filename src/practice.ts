@@ -42,7 +42,7 @@ export const PATH: Step[] = [
     ['i-skip', 'Skip a hole', 'Jump over the hole in between without letting it sound.', ['4 6 4 6', '5 7 5 7', '-4 -6 -4 -6', '-5 -7 -5 -7']],
     ['i-zigzag', 'Zigzag scale', 'Two steps up, one step back. Go slowly at first.', ['4 5 -4 -5 5 6 -5 -6 6 -7 -6 7', '7 -6 -7 6 -6 -5 6 5 -5 -4 5 4']],
     ['i-high', 'The high holes', 'High holes need less air. Keep your mouth relaxed.', ['7 8 9 10', '-7 -8 -9 -10', '7 -8 8 -9 9 -10 10']],
-    ['i-time', 'In time: Lightly Row', 'Now the notes come to you. Play each one as it reaches its hole.', ['6 5 5:2 -5 -4 -4:2', '4 -4 5 -5 6 6 6:2', '6 5 5:2 -5 -4 -4:2', '4 5 6 6 4:4'], { timed: true }],
+    ['i-time', 'In time: Lightly Row', 'Now the notes come to you. Play each one as it reaches its hole.', ['6 5 5:2 -5 -4 -4:2', '4 -4 5 -5 6 6 6:2', '6 5 5:2 -5 -4 -4:2', '4 5 6 6 5:4', '-4 -4 -4 -4 -4 5 -5:2', '5 5 5 5 5 -5 6:2', '6 5 5:2 -5 -4 -4:2', '4 5 6 6 5:4'], { timed: true }],
   ]),
   ...level('Advanced', [
     ['a-chords', 'Broken chords', 'Same breath, three holes in a row. Keep every note short and clean.', ['1 2 3 4 3 2 1', '4 5 6 7 6 5 4', '7 8 9 10 9 8 7', '-4 -5 -6 -8 -6 -5 -4']],

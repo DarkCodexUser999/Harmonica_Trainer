@@ -76,6 +76,7 @@ async function songs() {
   assert((await text(p, '#now')).startsWith('5Blow out'), 'back to the first note');
   await p.waitForFunction(() => document.querySelector('#track .line').textContent === 'Line 2/4', null, { timeout: 15000 });
   await p.screenshot({ path: `${shots}/song.png` });
+  await p.click('.line'); await p.screenshot({ path: `${shots}/sheet.png` }); assert.equal(await p.locator('#sheetLines button').count(), 4); await p.click('#sheetLines button >> nth=2'); await p.waitForTimeout(60); assert.equal(await text(p, '#track .line'), 'Line 3/4');
   for (const [id, n] of [['ode', 15], ['frere', 8]]) { await p.selectOption('#song', id); await p.waitForTimeout(60); assert.equal(await p.locator('#track button:not(.line)').count(), n); assert(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.querySelector('#track').scrollWidth <= document.querySelector('#track').clientWidth), `${id} fits`); await p.screenshot({ path: `${shots}/${id}.png` }); }
   console.log('songs: played a line, moved to the next'); await b.close();
 }
@@ -83,7 +84,7 @@ async function practice() {
   // Beginner 1 from start to end, then Intermediate 6 in time.
   const steps = [1, 0, 1, 0, 1, 0, 1, 0].map((out) => [[4], out ? 'blow' : 'draw']);
   const row = [[6, 'blow', 1], [5, 'blow', 1], [5, 'blow', 2], [5, 'draw', 1], [4, 'draw', 1], [4, 'draw', 2], [4, 'blow', 1], [4, 'draw', 1], [5, 'blow', 1], [5, 'draw', 1], [6, 'blow', 1], [6, 'blow', 1], [6, 'blow', 2],
-    [6, 'blow', 1], [5, 'blow', 1], [5, 'blow', 2], [5, 'draw', 1], [4, 'draw', 1], [4, 'draw', 2], [4, 'blow', 1], [5, 'blow', 1], [6, 'blow', 1], [6, 'blow', 1], [4, 'blow', 4]];
+    ...'6 5 5:2 -5 -4 -4:2 4 5 6 6 5:4 -4 -4 -4 -4 -4 5 -5:2 5 5 5 5 5 -5 6:2 6 5 5:2 -5 -4 -4:2 4 5 6 6 5:4'.split(' ').map((t) => { const [h, n = 1] = t.split(':'); return [Math.abs(h), h < 0 ? 'draw' : 'blow', +n]; })];
   const [b, p] = await open(mic('practice', [S(4), ...steps.flatMap((n) => [S(1.4, n), S(0.4)]), S(6), ...row.flatMap(([h, d, n]) => [S(0.62 * n - 0.08, [[h], d]), S(0.08)]), S(30)]) + '%noloop');
   const t0 = Date.now(); await p.waitForTimeout(1500); await p.screenshot({ path: `${shots}/path.png` });
   const fits = () => p.evaluate(() => document.documentElement.scrollHeight <= innerHeight); assert(await fits(), 'path fits');
@@ -93,10 +94,24 @@ async function practice() {
   await p.click('#toPath'); await p.waitForTimeout(150); assert.equal(await text(p, '[data-step=b-breath]'), '✓'); assert(await p.locator('[data-step=b-hole1].next').count());
   await p.click('[data-step=i-pairs]'); await p.click('[data-start]'); await p.waitForTimeout(80); await p.screenshot({ path: `${shots}/pairs.png` }); await p.click('#toPath');
   await p.click('[data-step=i-time]'); await p.waitForTimeout(4000 + 14400 + 6000 - 3000 - (Date.now() - t0)); await p.click('[data-start]');
-  await p.waitForFunction(() => document.querySelector('#card strong').textContent === 'Song finished', null, { timeout: 40000 });
+  await p.waitForFunction(() => document.querySelector('#card strong').textContent === 'Song finished', null, { timeout: 60000 });
   await p.waitForTimeout(150); console.log('practice in time:', await text(p, '#card span')); assert.equal(await text(p, '[data-step=i-time]'), '✓', 'timed step finished');
   await p.screenshot({ path: `${shots}/path-later.png` }); assert(await fits(), 'path still fits');
   await p.reload(); await p.waitForTimeout(500); assert.equal(await text(p, '[data-step=i-time]'), '✓', 'remembered'); await b.close();
+}
+async function coached() {
+  // Hole 5 instead of hole 4 twice, then right: the coach must say so, then the lesson goes on.
+  const [b, p] = await open(mic('coach', [S(4), S(1, [[5], 'blow']), S(1.2), S(1, [[5], 'blow']), S(1.2), S(1.4, [[4], 'blow']), S(30)]) + '%noloop');
+  await p.waitForTimeout(1500); await p.click('[data-start]');
+  assert(await p.isDisabled('#prev')); assert.equal(await text(p, '#learnTitle'), 'Beginner 1');
+  const said = new Set(), end = Date.now() + 9500;
+  while (Date.now() < end) { const s = await text(p, '#card span'); if (!said.has(s) && s.includes('Still')) await p.screenshot({ path: `${shots}/coach.png` }); said.add(s); await p.waitForTimeout(25); }
+  for (const s of ["You're too far right", 'Still too far right']) assert([...said].some((x) => x.startsWith(s)), s);
+  assert((await text(p, '#now')).startsWith('4Breathe in'), 'moved on');
+  await p.click('#next'); assert.equal(await text(p, '#learnTitle'), 'Beginner 2'); await p.click('#prev'); assert.equal(await text(p, '#learnTitle'), 'Beginner 1');
+  for (let i = 0; i < 17; i++) { if (await p.isVisible('#stop')) await p.click('#stop').then(() => p.click('[data-start]').catch(() => {})); await p.click('#next'); assert(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.getElementById('titleBar').parentElement.scrollWidth <= document.getElementById('titleBar').parentElement.clientWidth), 'lesson fits'); if (i === 10) await p.screenshot({ path: `${shots}/lesson.png` }); }
+  assert(await p.isDisabled('#next'), 'the last lesson'); await b.close();
+  console.log('coach: corrected twice, lessons go both ways');
 }
 async function flow() {
   const tune = [[4, 'blow'], [4, 'draw'], [5, 'blow'], [5, 'draw'], [6, 'blow']];
@@ -125,6 +140,6 @@ async function flow() {
   await p.reload(); await p.waitForTimeout(500); await p.click('#tabSongs'); assert((await p.locator('#song option').allTextContents()).includes('My tune'), 'still there next time');
   await b.close();
 }
-try { await Promise.all(process.env.MIC ? [noteTest()] : [lesson(), noteTest(), songs(), flow(), practice()]); assert.deepEqual(problems, []); console.log('all good'); }
+try { await Promise.all(process.env.MIC ? [noteTest()] : [lesson(), noteTest(), songs(), flow(), practice(), coached()]); assert.deepEqual(problems, []); console.log('all good'); }
 finally { helper.kill(); }
 process.exit(0);

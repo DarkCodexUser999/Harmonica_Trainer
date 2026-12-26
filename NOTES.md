@@ -10,7 +10,7 @@
 - [x] Stage 3, day one: every hole recorded, three rounds
 - [ ] Stage 3, day two: one more round on another day
 - [x] Check the model for overfitting on other harmonicas: it was, see [MODEL.md](MODEL.md)
-- [ ] Stage 4: keep the model taught with more harmonicas only if it beats the current detector on day two
+- [x] Stage 4: test the model on a second day. It now helps the detector instead of replacing it, see [MODEL.md](MODEL.md)
 - [x] Stage 5: seven songs, five practices and a Hear it button, built
 - [ ] Play the songs with a real harmonica
 
@@ -91,7 +91,7 @@ The model is slightly ahead, mostly because it goes blank less often. Neither li
 
 ## 2026-12-24: songs and practice
 
-- **Songs:** Mary Had a Little Lamb, Ode to Joy, Jingle Bells, Twinkle Twinkle, When the Saints, Frère Jacques and Happy Birthday. All are old tunes that anyone may use, and none needs bent notes. They show one line at a time, and pressing the line number goes to the next line.
+- **Songs:** Mary Had a Little Lamb, Ode to Joy, Jingle Bells, Twinkle Twinkle, When the Saints, Frère Jacques and Happy Birthday. All are old tunes that anyone may use, and none needs bent notes. They show one line at a time.
 - **Hear it** plays the current line through the speakers and lights up each hole. The app stops listening meanwhile, so it never marks its own sound.
 - **My tricky notes** is a practice built from the single notes that took more than one try in Test my notes.
 - The tunes are checked note by note against their written letters. The songs have been tried only with computer-made notes so far.
@@ -119,3 +119,14 @@ The model is slightly ahead, mostly because it goes blank less often. Neither li
 - Bending is what those courses teach next. It is left out because the app can't hear bends yet.
 - Songs now have London Bridge, Oh! Susanna, Yankee Doodle and Silent Night, picked from beginner song lists and free for anyone to use. Amazing Grace is gone.
 - The practice steps were tested with computer-made notes, not yet with a real harmonica.
+
+## 2026-12-26: a second day of recordings, whole songs and a coach
+
+- **Recordings:** two full rounds. All 76 saved notes were the right holes, 61 on the first try. Of 26 "try again" moments, 24 were clearly right, one was wrong (holes 1 and 2 breathing in were played, only 1 was heard) and one was too close to call.
+- **Hard spots for the player:** holes 1 and 2 together breathing in, 9 and 10 together blowing out, and hole 5 breathing in, which slips to 5 and 6.
+- **Model:** the app now uses the detector and the model together. Numbers are in [MODEL.md](MODEL.md).
+- **Songs:** every song is now written out whole. Added the full Jingle Bells (its easy chorus stays too), the second half of Yankee Doodle and Lightly Row, and the repeats of Oh! Susanna. One wrong length in Silent Night is fixed.
+- **Checked against:** public copies in ABC notation of old songbooks and traditional tunes, compared note by note by a script: [baojie/violin](https://github.com/baojie/violin) (Golden Book of Favorite Songs 1923, Heart Songs 1909), [adamborecki/duets](https://github.com/adamborecki/duets) and [sburrell23/sheets](https://github.com/sburrell23/sheets). Differences left on purpose: Ode to Joy leaves out one tie across the bar, Yankee Doodle follows the 1923 book in bar 4, and When the Saints is sung slightly differently in every source.
+- **Whole song view:** press the line number to see every line and jump to one.
+- **Lessons:** Previous and Next buttons.
+- **Coach:** waits a third of a second before it corrects, so sliding past a hole isn't a mistake. It says the same thing in other words the second time, and plays the note after three misses. The app ignores the microphone while it speaks or plays. Tested with computer-made notes, not yet with a real player.

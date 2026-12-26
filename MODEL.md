@@ -15,7 +15,50 @@ Each score is over short windows of sound (85 ms), counted before the app smooth
 | The app's current detector, no training | This player's harmonica | 99.4% | 95.2% | 97.2% |
 | The app's current detector, no training | Other harmonicas | 92.5% | 86.3% | 89.3% |
 
-**What the app uses:** still the current detector. The model with more data scores higher on notes, but in quiet moments it lights a hole 6.7% of the time, against 0.5% for the detector. A round of Test my notes on another day decides between them.
+**What the app uses:** both together, since a second day of recordings settled it. See the next part.
+
+## The second day
+
+On 2026-12-26 the same player recorded two new rounds. The models below never heard them: they learned only from the first day and three free harmonica sets.
+
+| On the new rounds | F1 | False holes in quiet |
+| --- | --- | --- |
+| Detector alone | 94.8% | 0% |
+| Model alone | 99.1% | 0% |
+| **Both together** | **98.4%** | **0%** |
+
+| On other harmonicas, never heard | F1 |
+| --- | --- |
+| Detector alone | 81.9% |
+| Model alone | 76.6% to 80.6% |
+| **Both together** | **84.2% to 84.5%** |
+
+The second table uses a stricter set of windows than the table at the top, so compare the numbers only within one table.
+
+The model alone wins on this player's harmonica but loses on others, and it misses extra holes that leak in: of 26 "try again" moments the detector judged 22 correctly, the model 19 to 20, both together 23. So the detector decides first, and the model speaks only when the detector is blank and it is at least 90% sure about every hole.
+
+Leaving out each of the five rounds in turn (three on day one, two on day two):
+
+| Round left out | Detector F1 | Together F1 | False holes in quiet, detector | together |
+| --- | --- | --- | --- | --- |
+| Day 1, round 1 | 99.1% | 99.5% | 0% | 0% |
+| Day 1, round 2 | 98.5% | 99.2% | 0.8% | 3.1% |
+| Day 1, round 3 | 93.9% | 98.4% | 0.8% | 0.8% |
+| Day 2, round 1 | 96.8% | 99.2% | 0% | 0% |
+| Day 2, round 2 | 92.8% | 97.9% | 0% | 0% |
+
+On the screen, after smoothing, on the new rounds:
+
+| | Detector | Together |
+| --- | --- | --- |
+| Single notes shown right | 95.2% | 98.9% |
+| Pairs shown right | 96.5% | 97.6% |
+| Quiet room stays dark | 100% | 100% |
+| Short false lights in 18 minutes of speech | 3 | 7 |
+
+**The cost** is a few more short flickers when someone talks, each a third of a second or less. A note heard only by the model must last a little longer before it shows, which cut these from 19 to 7. That delay was chosen on this same speech, so expect a few more on other voices.
+
+The copy in use learned from all five rounds. No unheard recording is left to score that exact copy, so the numbers above come from its twin that learned from day one only. Its weights come from private recordings and are not in this project.
 
 ## Each hole, on this player's harmonica
 

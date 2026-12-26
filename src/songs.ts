@@ -19,20 +19,28 @@ export const make = (kind: Song['kind'], id: string, name: string, tabs: string[
 const odeEnd = '5 5 -5 6 6 -5 5 -4 4 4 -4 5 -4:1.5 4:.5 4:2';
 const twinkle = ['4 4 6 6 -6 -6 6:2', '-5 -5 5 5 -4 -4 4:2'];
 const jingle = '5 5 5:2 5 5 5:2 5 6 4:1.5 -4:.5 5:4';
-const susanna = '4:.5 -4:.5 5 6 6:1.5 -6:.5 6 5 4:1.5 -4:.5 5 5 -4 -4';
+const sleigh = '8 8 8:2 8 8 8:2 8 9 7:1.5 -8:.5 8:4', way = '-9 -9 -9:1.5 -9:.5 -9 8 8 8:.5 8:.5';
+const susanna = ['4:.5 -4:.5 5 6 6:1.5 -6:.5 6 5 4:1.5 -4:.5 5 5 -4 4 -4:3', '4:.5 -4:.5 5 6 6:1.5 -6:.5 6 5 4:1.5 -4:.5 5 5 -4 -4 4:3'];
 const silent = '-6:2 -6 7:1.5 -7:.5 -6 6:1.5 -6:.5 6 5:3';
-/** Every tune here is old enough to be free for anyone to use. */
+/**
+ * Every tune here is old enough to be free for anyone to use, and is written out whole.
+ * Notes and lengths were checked against printed songbooks and public collections: see NOTES.md.
+ */
 export const SONGS: Song[] = [
   make('Songs', 'mary', 'Mary Had a Little Lamb', ['5 -4 4 -4 5 5 5:2', '-4 -4 -4:2 5 6 6:2', '5 -4 4 -4 5 5 5 5', '-4 -4 5 -4 4:4']),
   make('Songs', 'ode', 'Ode to Joy', ['5 5 -5 6 6 -5 5 -4 4 4 -4 5 5:1.5 -4:.5 -4:2', odeEnd, '-4 -4 5 4 -4 5:.5 -5:.5 5 4', '-4 5:.5 -5:.5 5 -4 4 -4 3:2', odeEnd]),
-  make('Songs', 'jingle', 'Jingle Bells', [jingle, '-5 -5 -5:1.5 -5:.5 -5 5 5 5:.5 5:.5', '5 -4 -4 5 -4:2 6:2', jingle, '-5 -5 -5:1.5 -5:.5 -5 5 5 5:.5 5:.5', '6 6 -5 -4 4:4']),
+  make('Songs', 'jingle', 'Jingle Bells, easy chorus', [jingle, '-5 -5 -5:1.5 -5:.5 -5 5 5 5:.5 5:.5', '5 -4 -4 5 -4:2 6:2', jingle, '-5 -5 -5:1.5 -5:.5 -5 5 5 5:.5 5:.5', '6 6 -5 -4 4:4']),
+  make('Songs', 'jingle-all', 'Jingle Bells, whole song', [
+    '6 8 -8 7 6:3 6:.5 6:.5', '6 8 -8 7 -6:4', '-6 -9 8 -8 -7:4', '9 9 -9 -8 8:4',
+    '6 8 -8 7 6:4', '6 8 -8 7 -6:4', '-6 -9 8 -8 9 9 9:1.5 9:.5', '-10 9 -9 -8 7:4',
+    sleigh, way, '8 -8 -8 8 -8:2 9:2', sleigh, way, '9 9 -9 -8 7:4']),
   make('Songs', 'twinkle', 'Twinkle Twinkle', [...twinkle, '6 6 -5 -5 5 5 -4:2', '6 6 -5 -5 5 5 -4:2', ...twinkle]),
   make('Songs', 'saints', 'When the Saints', ['4 5 -5 6:5', '4 5 -5 6:5', '4 5 -5 6:2 5:2 4:2 5:2 -4:5', '5 5 -4 4:3 4 5:2 6:2 6 -5:5', '5 -5 6:2 5:2 4:2 -4:2 4:5']),
   make('Songs', 'frere', 'Frère Jacques', ['4 -4 5 4 4 -4 5 4', '5 -5 6:2 5 -5 6:2', '6:.5 -6:.5 6:.5 -5:.5 5 4 6:.5 -6:.5 6:.5 -5:.5 5 4', '4 3 4:2 4 3 4:2']),
   make('Songs', 'london', 'London Bridge', ['6:1.5 -6:.5 6 -5 5 -5 6:2', '-4 5 -5:2 5 -5 6:2', '6:1.5 -6:.5 6 -5 5 -5 6:2', '-4:2 6:2 5 4:3']),
-  make('Songs', 'susanna', 'Oh! Susanna', ['4:.5 -4:.5 5 6 6:1.5 -6:.5 6 5 4:1.5 -4:.5 5 5 -4 4 -4:3', `${susanna} 4:4`, '-5:2 -5:2 -6 -6:2 -6 6 6 5 4 -4:3', `${susanna} 4:3`]),
-  make('Songs', 'yankee', 'Yankee Doodle', ['7 7 -8 8 7 8 -8:2', '7 7 -8 8 7:2 -7:2', '7 7 -8 8 -9 8 -8 7', '-7 6 -6 -7 7:2 7:2']),
-  make('Songs', 'silent', 'Silent Night', ['6:1.5 -6:.5 6 5:3 6:1.5 -6:.5 6 5:3', '-8:2 -8 -7:3 7:2 7 6:3', silent, silent, '-8:2 -8 -9:1.5 -8:.5 -7 7:3 8:3', '7 6 5 6:1.5 -5:.5 -4 4:6']),
+  make('Songs', 'susanna', 'Oh! Susanna', [...susanna, susanna[0], susanna[1].replace(/3$/, '4'), '-5:2 -5:2 -6 -6:2 -6 6 6 5 4 -4:3', susanna[1]]),
+  make('Songs', 'yankee', 'Yankee Doodle', ['7 7 -8 8 7 8 -8 6', '7 7 -8 8 7:2 -7 6', '7 7 -8 8 -9 8 -8 7', '-7 6 -6 -7 7:2 7:2', '-6:1.5 -7:.5 -6 6 -6 -7 7:2', '6:1.5 -6:.5 6 -5 5 -5 6:2', '-6:1.5 -7:.5 -6 6 -6 -7 7 -6', '6 7 -7 -8 7:2 7:2']),
+  make('Songs', 'silent', 'Silent Night', ['6:1.5 -6:.5 6 5:3 6:1.5 -6:.5 6 5:3', '-8:2 -8 -7:3 7:2 7 6:3', silent, silent, '-8:2 -8 -9:1.5 -8:.5 -7 7:3 8:3', '7:1.5 6:.5 5 6:1.5 -5:.5 -4 4:6']),
   make('Songs', 'birthday', 'Happy Birthday', ['6:.75 6:.25 -6 6 7 -7:2', '6:.75 6:.25 -6 6 -8 7:2', '6:.75 6:.25 9 8 7 -7 -6', '-9:.75 -9:.25 8 7 -8 7:2']),
 ];
 

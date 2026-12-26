@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { unzipSync, zipSync } from 'fflate';
+import { Coach, slip } from '../src/coach';
 import { Lesson } from '../src/lesson';
+import { Model, type Weights } from '../src/model';
 import { PATH } from '../src/practice';
 import { make, parseSong, SONGS, tricky } from '../src/songs';
 import { LAYOUT } from '../src/harp';
@@ -107,20 +109,21 @@ describe('songs', () => {
     expect(spell('saints')).toBe('CEFG' + 'CEFG' + 'CEFGECED' + 'EEDCCEGGF' + 'EFGECDC');
     expect(spell('frere')).toBe('CDECCDEC' + 'EFGEFG' + 'GAGFECGAGFEC' + 'CGCCGC');
     expect(spell('london')).toBe('GAGFEFG' + 'DEFEFG' + 'GAGFEFG' + 'DGEC');
-    expect(spell('susanna')).toBe('CDEGGAGECDEEDCD' + 'CDEGGAGECDEEDDC' + 'FFAAAGGECD' + 'CDEGGAGECDEEDDC');
-    expect(spell('yankee')).toBe('CCDECED' + 'CCDECB' + 'CCDEFEDC' + 'BGABCC');
+    expect(spell('susanna')).toBe('CDEGGAGECDEEDCD' + 'CDEGGAGECDEEDDC' + 'CDEGGAGECDEEDCD' + 'CDEGGAGECDEEDDC' + 'FFAAAGGECD' + 'CDEGGAGECDEEDDC');
+    expect(spell('yankee')).toBe('CCDECEDG' + 'CCDECBG' + 'CCDEFEDC' + 'BGABCC' + 'ABAGABC' + 'GAGFEFG' + 'ABAGABCA' + 'GCBDCC');
+    expect(spell('jingle-all')).toBe('GEDCGGG' + 'GEDCA' + 'AFEDB' + 'GGFDE' + 'GEDCG' + 'GEDCA' + 'AFEDGGGG' + 'AGFDC' + 'EEEEEEEGCDE' + 'FFFFFEEEE' + 'EDDEDG' + 'EEEEEEEGCDE' + 'FFFFFEEEE' + 'GGFDC');
     expect(spell('silent')).toBe('GAGEGAGE' + 'DDBCCG' + 'AACBAGAGE' + 'AACBAGAGE' + 'DDFDBCE' + 'CGEGFDC');
     expect(spell('b-tune')).toBe('EDC' + 'EDC' + 'CCCCDDDD' + 'EDC');
     expect(spell('b-scale')).toBe('CDEFGABC' + 'CBAGFEDC');
     expect(spell('i-zigzag')).toBe('CEDFEGFAGBAC' + 'CABGAFGEFDEC');
-    expect(spell('i-time')).toBe('GEEFDD' + 'CDEFGGG' + 'GEEFDD' + 'CEGGC');
+    expect(spell('i-time')).toBe('GEEFDD' + 'CDEFGGG' + 'GEEFDD' + 'CEGGE' + 'DDDDDEF' + 'EEEEEFG' + 'GEEFDD' + 'CEGGE');
     expect(spell('a-second')).toBe('GBCDEFG' + 'GFEDCBG');
     expect(spell('a-double')).toBe('EEFGGFED' + 'CCDEEDD');
     expect(spell('birthday')).toBe('GGAGCB' + 'GGAGDC' + 'GGGECBA' + 'FFECDC');
   });
   test('every line fits on one row, and whole songs fill whole bars', () => {
     for (const s of [...SONGS, ...PATH]) s.lines.forEach((from, i) => expect((s.lines[i + 1] ?? s.notes.length) - from).toBeLessThanOrEqual(15));
-    for (const [id, bar] of [['mary', 4], ['ode', 4], ['jingle', 4], ['twinkle', 4], ['frere', 4], ['birthday', 3], ['london', 4], ['susanna', 4], ['yankee', 4], ['silent', 3], ['saints', 4]] as const)
+    for (const [id, bar] of [['mary', 4], ['ode', 4], ['jingle', 4], ['twinkle', 4], ['frere', 4], ['birthday', 3], ['london', 4], ['susanna', 4], ['yankee', 4], ['jingle-all', 4], ['silent', 3], ['saints', 4]] as const)
       expect(SONGS.find((s) => s.id === id)!.notes.reduce((n, x) => n + x.beats, 0) % bar, id).toBe(0);
   });
   test('my tricky notes come from the ones that took more tries', () => {
@@ -171,4 +174,39 @@ describe('practice path', () => {
   test('jumping over notes does not count as finishing', () => {
     const l = new Lesson(PATH[0]); l.jump(3); expect(l.skipped).toBe(true); l.jump(0); expect(l.skipped).toBe(false);
   });
+});
+
+describe('coach', () => {
+  const four = make('Songs', 'x', 'x', ['4 -4 4+5']).notes;
+  const run = () => {
+    const c = new Coach(); let t = 0;
+    return { c, play: (h: Hit | null, ms: number, n = four[0], at = 0) => { for (let i = 0; i < ms; i += 20) c.push(h, n, at, (t += 20), 1000); return c.words; } };
+  };
+  test('knows each kind of mistake', () => {
+    const at = (h: Hit, i = 0) => slip(h, four[i]);
+    expect([at(hit([4], 'blow')), at(hit([4], 'draw')), at(hit([5], 'blow')), at(hit([3], 'blow')), at(hit([4, 5], 'blow')), at(hit([4], 'blow'), 2)]).toEqual([null, 'breath', 'left', 'right', 'wide', 'narrow']);
+  });
+  test('says what to change, then says it another way', () => {
+    const { play } = run();
+    expect(play(hit([5], 'blow'), 300)).toBe(''); expect(play(hit([5], 'blow'), 100)).toContain('too far right');
+    play(null, 200); expect(play(hit([5], 'blow'), 500)).toContain('Still too far right');
+  });
+  test('a note let go too early, and a long silence', () => {
+    const { play } = run();
+    play(hit([4], 'blow'), 400); expect(play(null, 100)).toContain('hold it longer'); expect(play(null, 9000)).toContain('Find hole 4');
+  });
+  test('plays the note after three tries, and sums up at the end', () => {
+    const { c, play } = run();
+    expect(c.report).toContain('clean');
+    for (let i = 0; i < 3; i++) { play(hit([4, 5], 'blow'), 500); play(null, 200); }
+    expect(c.demo).toBe(four[0]); expect(c.report).toContain('neighbouring hole (3 times)'); expect(c.hard).toEqual([four[0]]);
+  });
+});
+test('the model only speaks when it is sure', () => {
+  const outputs = ['blow', 'draw'].flatMap((b) => Array.from({ length: 10 }, (_, i) => `${b[0]}${i + 1}`)).filter((o) => o !== 'd2').map((o) => (o === 'b3' ? 'b3/d2' : o));
+  const zero = Array(116).fill(0), w: Weights = { mean: zero, scale: zero.map(() => 1), w1: zero.map(() => [0]), b1: [0], w2: [Array(19).fill(0)], b2: outputs.map((o) => (o === 'b1' ? 5 : -5)), outputs };
+  const quiet = new Float32Array(4096);
+  expect(new Model(w).hear(quiet, 48000)).toMatchObject({ holes: [1], breath: 'blow', guess: true });
+  w.b2[1] = 1; expect(new Model(w).hear(quiet, 48000)).toBeNull(); // not sure about hole 2
+  w.b2[1] = -5; w.b2[8] = 5; expect(new Model(w).hear(quiet, 48000)).toBeNull(); // no mouth covers 1 and 9
 });

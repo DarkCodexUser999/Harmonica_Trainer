@@ -80,6 +80,8 @@ export interface Detection extends Hit {
   fit: number;
   /** For one hole: how far from the exact note, in cents (hundredths of a semitone). */
   cents: number;
+  /** Heard by the trained model where the detector went blank, so it must last a little longer to count. */
+  guess?: boolean;
 }
 
 /**
@@ -144,7 +146,7 @@ export class Steady {
     const key = (x: Detection | null) => (x ? x.breath + x.holes : '');
     if (key(d) === key(this.current)) { this.current = d; this.next = d; this.since = now; return d; }
     if (key(d) !== key(this.next)) { this.next = d; this.since = now; }
-    if (now - this.since >= (d ? 60 : 110)) this.current = d;
+    if (now - this.since >= (!d ? 110 : d.guess ? 130 : 60)) this.current = d;
     return this.current;
   }
 }

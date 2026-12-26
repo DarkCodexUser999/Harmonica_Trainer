@@ -74,7 +74,7 @@ svg { flex: none; }
 #recFoot { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 #recBtns { display: flex; flex-shrink: 0; gap: 8px; }
 #track .line { flex: 0 0 76px; color: var(--soft); font-size: 15px; justify-content: flex-start; }
-#song { max-width: 176px; text-overflow: ellipsis; }
+#song { max-width: 190px; text-overflow: ellipsis; }
 #hear { min-width: 92px; }
 .panel [hidden] { display: none !important; }
 #flow { width: 100%; flex: 1 1 150px; min-height: 120px; margin-bottom: calc(-1 * clamp(8px, 1.5vh, 14px)); }
@@ -105,3 +105,12 @@ dialog input, dialog textarea { font: 500 17px 'Outfit Variable', system-ui, san
 #stepInfo { display: flex; align-items: center; justify-content: space-between; gap: 20px; border-top: 1px solid var(--line); padding-top: 10px; min-height: 92px; }
 #stepInfo strong { font-size: 19px; font-weight: 600; } #stepInfo p { line-height: 1.35; } #stepInfo small { font-size: 15px; color: #6fc48d; }
 .go { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; } .go a { color: var(--soft); font-size: 15px; } .go button { min-width: 104px; }
+#playBar button { min-height: 34px; margin: -5px 0; border-radius: 17px; } #playBar [aria-pressed=true] { background: var(--cell); border-color: #6fc48d; }
+.title { gap: 7px; } .title h2 { font-size: 19px; white-space: nowrap; } .title button { padding: 0 12px; } #toPath { font-size: 18px; padding: 0; }
+#sheet { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); }
+#sheet p { margin: 8px 0 14px; }
+#sheetLines { display: flex; flex-direction: column; gap: 6px; }
+#sheetLines button { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; min-height: 42px; padding: 4px 14px; border-radius: 12px; font-size: 18px; text-align: left; }
+#sheetLines small { width: 20px; color: var(--soft); font-size: 14px; } #sheetLines span { display: inline-flex; align-items: center; gap: 2px; }
+#sheetLines [aria-current] { background: var(--cell); border-color: var(--soft); }
+#now button { font-size: 15px; }

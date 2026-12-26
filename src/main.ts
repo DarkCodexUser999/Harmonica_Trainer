@@ -2,13 +2,15 @@ import '@fontsource-variable/outfit';
 import './style.css';
 import { Listener } from './audio';
 import { breathWord, isSharedG, SHARED_G, type Breath, type Hit } from './harp';
+import { Coach, Voice } from './coach';
 import { Lesson, matches } from './lesson';
+import { Model } from './model';
 import { MAX_ROUNDS, Store } from './recordings';
 import { Recorder } from './recorder';
 import { Player } from './player';
 import { Flow } from './flow';
 import { LEVELS, PASS, PATH, Progress, type Step } from './practice';
-import { parseSong, SONGS, tricky, type Note, type Song } from './songs';
+import { make, parseSong, SONGS, tricky, type Note, type Song } from './songs';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const arrow = (b: Breath, s: number) =>
@@ -25,11 +27,17 @@ let flow: Flow | null = null; // set while a whole song flows
 let result = '';
 /** The app is making sound itself, so what the mic hears is not you. */
 const sounding = () => player.on && !player.muted;
+const recall = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
+const keep = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
+let coaching = recall('coach') !== 'off';
+let coach = new Coach();
+const voice = new Voice();
+voice.on = recall('voice') === 'on';
 let stream: MediaStream | null = null;
 let recorder: Recorder;
 let recording = false;
 
-const remembered = (() => { try { return localStorage.getItem('song'); } catch { return null; } })();
+const remembered = recall('song');
 let lesson = new Lesson(SONGS.find((s) => s.id === remembered) ?? SONGS[0]);
 const progress = new Progress();
 /** What the lower half shows: the practice path, one practice step, or a song. */
@@ -52,7 +60,7 @@ const say = (h: Hit) => `${named(h)}, ${h.breath}`;
 /** Which holes to light. The shared G follows the lesson when it can, else shows both. */
 function lit(): Hit[] {
   const h = listener.hit;
-  if (!h || sounding()) return [];
+  if (!h || sounding() || voice.busy(performance.now())) return [];
   if (!isSharedG(h)) return [h];
   const want: Hit | null = recording ? recorder.item.hit : wanted();
   return want && isSharedG(want) ? [want] : SHARED_G;
@@ -68,7 +76,7 @@ function advice(h: Hit, want: Hit): string {
 }
 
 function drawPlaying(now: number) {
-  const on = lit(), listen = sounding(), n = listen ? null : wanted(), h = listen ? null : listener.hit;
+  const on = lit(), listen = sounding(), n = listen ? null : wanted(), h = listen || !on.length ? null : listener.hit;
   put($('live'), harp((x) => ({ c: `${on.find((o) => o.holes.includes(x))?.breath ?? ''}${n?.holes.includes(x) ? ' aim' : ''}` })));
   for (const [id, b] of [['lampBlow', 'blow'], ['lampDraw', 'draw']] as const) {
     put($(id), `${arrow(b, 22)}<span>${breathWord[b]}</span>`);
@@ -88,9 +96,10 @@ function drawPlaying(now: number) {
   } else if (miss && now < miss.until && n) { kind = 'miss'; ({ head, tip } = miss); }
   else if (result && !flow && !recording && (view === 'path' || lesson.i === 0)) { kind = 'good'; head = 'Song finished'; tip = result; }
   else if (lesson.done && !recording && view !== 'path') {
-    kind = 'good'; head = 'You finished it'; tip = view === 'step' ? 'Go to the next step, or play it again.' : 'Choose Play again, or pick something new.';
+    kind = 'good'; head = 'You finished it'; tip = coaching ? coach.report : view === 'step' ? 'Go to the next lesson, or play it again.' : 'Choose Play again, or pick something new.';
     goal = `${lesson.song.notes.length - lesson.retried.size} of ${lesson.song.notes.length} notes were clean first time`;
   }
+  if (n && coaching && !flow && !recording && coach.words && kind !== 'good') { kind = 'miss'; tip = coach.words; if (!h) head = 'Coach'; }
   cls($('card'), kind);
   put($('card'), `<strong>${head}</strong><span>${tip}</span><small>${goal}</small>`);
 }
@@ -103,7 +112,7 @@ function drawFlow() {
 }
 
 /** The step after this one on the path, if there is one. */
-const after = (s: Song) => PATH[PATH.findIndex((p) => p.id === s.id) + 1] as Step | undefined;
+const after = (s: Song): Step | undefined => { const i = PATH.findIndex((p) => p.id === s.id); return i < 0 ? undefined : PATH[i + 1]; };
 
 function drawPath() {
   const next = progress.next, s = picked, best = progress.best[s.id];
@@ -122,11 +131,11 @@ function drawNext() {
   put($('now'), n
     ? `<b class="${n.breath}-ink">${n.holes.join('+')}</b><span class="${n.breath}-ink" style="display:contents">${arrow(n.breath, 46)}<span class="${n.breath}-ink">${breathWord[n.breath]}</span></span>` +
       (then ? `<span class="then ${then.breath}-ink"><i>then</i> ${then.holes.join('+')} ${arrow(then.breath, 16)} ${breathWord[then.breath]}</span>` : '')
-    : `<span class="done-ink">Finished</span>${up ? `<button class="main" data-up>Next: ${up.label}</button>` : ''}<button${up ? '' : ' class="main"'} data-again>Play again</button>`);
+    : `<span class="done-ink">Finished</span>${up ? `<button class="main" data-up>Next: ${up.label}</button>` : ''}<button${up ? '' : ' class="main"'} data-again>Play again</button>${coaching && coach.hard.length ? '<button data-hard>Practise the hard notes</button>' : ''}`);
   $('hold').firstElementChild!.setAttribute('style', `transform:scaleX(${lesson.held.toFixed(2)})`);
   put($('guide'), harp((x) => n?.holes.includes(x) ? { c: n.breath, tag: n.breath === 'blow' ? 'out' : 'in' }
     : then?.holes.includes(x) && n ? { c: `next-${then.breath}`, tag: 'next' } : {}));
-  const label = lines.length > 1 ? `<button class="line" data-i="${lines[(line.at + 1) % lines.length]}" aria-label="Line ${line.at + 1} of ${lines.length}. Go to the next line">Line ${line.at + 1}/${lines.length}</button>` : '';
+  const label = lines.length > 1 ? `<button class="line" data-sheet aria-label="Line ${line.at + 1} of ${lines.length}. Show the whole song">Line ${line.at + 1}/${lines.length}</button>` : '';
   put($('track'), label + notes.slice(line.from, line.to).map((t, k) => {
     const i = line.from + k, state = i === at ? `cur ${t.breath}-ink` : i < lesson.i ? `past${lesson.retried.has(i) ? ' retry' : ''}` : `${t.breath}-ink`;
     return `<button data-i="${i}" class="${state}" aria-label="Note ${i + 1}: ${named(t)}, ${breathWord[t.breath]}">${t.holes.join('+')}${arrow(t.breath, 12)}</button>`;
@@ -220,14 +229,24 @@ async function begin(deviceId?: string) {
   } catch (e) { trouble(e); } finally { btn.disabled = false; }
 }
 
+/** Lets the coach listen, speak, and play a note that keeps going wrong. */
+function guide(now: number) {
+  coach.push(listener.hit, lesson.note!, lesson.i, now, lesson.song.holdMs);
+  if (listener.hit) return; // wait for the player to stop
+  if (coach.demo) { player.play(listener.wake(), [{ ...coach.demo, beats: 2 }], lesson.i); coach.demo = null; return; }
+  voice.say(coach.words, now);
+}
+const known = (id: string) => id === 'tricky' || PATH.some((p) => p.id === id);
 listener.onChunk = (x, now) => {
   if (listener.calibrating) return;
-  if (sounding()) return; // never judge the app's own sound
+  if (sounding() || voice.busy(now)) return; // never judge the app's own sound
   if (flow) { flow.hear(listener.hit); return; }
   if (recording) { recorder.chunk(x, now); return; }
   if (view === 'path' || lesson.done) return;
+  if (coaching && !lesson.carry && lesson.note) guide(now);
   lesson.push(listener.hit, now);
-  if (view === 'step' && lesson.done && !lesson.skipped) progress.finish(lesson.song.id, lesson.score);
+  if (lesson.done && coaching) voice.say(coach.report, now);
+  if (view === 'step' && lesson.done && !lesson.skipped && known(lesson.song.id)) progress.finish(lesson.song.id, lesson.score);
 };
 
 // ---------- controls ----------
@@ -235,8 +254,8 @@ const song = $<HTMLSelectElement>('song');
 let songs = SONGS;
 function choose(next: Song) {
   result = '';
-  lesson = new Lesson(next); miss = null; player.stop();
-  try { localStorage.setItem('song', next.id); } catch { /* private window */ }
+  restart(next); player.stop();
+  keep('song', next.id);
 }
 const listSongs = () => song.replaceChildren(...(['My songs', 'Songs'] as const).filter((k) => songs.some((s) => s.kind === k)).map((kind) => {
   const g = document.createElement('optgroup');
@@ -287,16 +306,18 @@ $('addSong').querySelector('form')!.onsubmit = async (e) => {
 let muted = false;
 function startFlow() {
   result = ''; miss = null;
-  if (lesson.i || lesson.carry) lesson = new Lesson(lesson.song);
+  voice.stop();
+  if (lesson.i || lesson.carry) restart(lesson.song);
   flow = new Flow($<HTMLCanvasElement>('flow'), player);
   player.play(listener.wake(), lesson.song.notes, 0, { beat: +$<HTMLSelectElement>('speed').value, lead: 3, muted });
   arrange();
 }
 function endFlow(finished = false) {
   if (!flow) return;
-  const got = flow.caught.size, all = lesson.song.notes.length;
+  const got = flow.caught.size, all = lesson.song.notes.length, lost = lesson.song.notes.filter((_, i) => !flow!.caught.has(i));
   if (finished && player.muted) {
     result = `You caught ${got} of ${all} notes in time.`;
+    if (coaching && got && lost.length) result += ` First one missed: ${say(lost[0])}.`;
     if (view === 'step' && picked.timed) {
       const need = Math.ceil(all * PASS);
       if (got >= need) { progress.finish(picked.id, got / all); picked = after(picked) ?? picked; } else result += ` Catch ${need} to finish this step.`;
@@ -309,12 +330,13 @@ function endFlow(finished = false) {
 /** Shows the parts that belong to what is on screen. */
 function arrange() {
   const on = !!flow, path = view === 'path', shown: Record<string, boolean> = {
-    tabs: !on && view !== 'step', titleBar: on || view === 'step', toPath: view === 'step',
+    tabs: !on && view !== 'step', titleBar: on || view === 'step', toPath: view === 'step', prev: view === 'step', next: view === 'step',
     pathTools: path, path, learnTools: !path && !on, song: view === 'song', flowBar: on, flow: on,
     now: !path && !on, hold: !path && !on, track: !path && !on, guide: !path,
   };
   for (const [id, yes] of Object.entries(shown)) $(id).hidden = !yes;
   $('learnTitle').textContent = view === 'step' ? (lesson.song as Step).label : lesson.song.name;
+  $<HTMLButtonElement>('prev').disabled = !beside(-1) || !PATH.includes(picked); $<HTMLButtonElement>('next').disabled = !beside(1);
   $('play').textContent = view === 'step' ? 'Play all' : 'Play song';
   $('tabPractice').setAttribute('aria-pressed', String(path));
   $('tabSongs').setAttribute('aria-pressed', String(view === 'song'));
@@ -322,23 +344,51 @@ function arrange() {
   $('sound').setAttribute('aria-pressed', String(!muted));
 }
 let lastSong: Song | null = null;
+function restart(s: Song) { lesson = new Lesson(s); coach = new Coach(); voice.stop(); miss = null; }
+/** The lesson before or after the one on screen. */
+const beside = (step: number) => PATH[PATH.indexOf(picked) + step] as Step | undefined;
 function startStep(s: Step) {
-  picked = s; result = ''; miss = null; player.stop();
+  if (known(s.id)) picked = s;
+  result = ''; miss = null; player.stop();
   muted = !!s.timed && !!stream;
   if (s.timed) {
     if (!stream) notice('Your camera and mic are off, so this plays the tune for you. Turn them on to play along.');
   }
   if (view === 'song') lastSong = lesson.song;
-  lesson = new Lesson(s); view = 'step';
+  restart(s); view = 'step';
   if (s.timed) startFlow(); else arrange();
 }
 function openPath() {
-  result = ''; miss = null; flow = null; player.stop();
+  result = ''; miss = null; flow = null; player.stop(); voice.stop();
   if (view === 'song') lastSong = lesson.song;
   view = 'path'; arrange();
 }
 $('tabPractice').onclick = openPath;
 $('toPath').onclick = openPath;
+for (const [id, step] of [['prev', -1], ['next', 1]] as const) $(id).onclick = () => { flow = null; const s = beside(step); if (s) startStep(s); };
+/** A short lesson made from what the coach had to correct. */
+function hardNotes(): Step {
+  const tabs = coach.hard.slice(0, 4).map((n) => (n.breath === 'draw' ? '-' : '') + n.holes.join('+')), rounds = Math.ceil(12 / tabs.length);
+  return { ...make('Practice', 'hard', 'Hard notes', [Array(rounds).fill(tabs.join(' ')).join(' ').split(' ').slice(0, 12).join(' ')]), holdMs: 1000, holdWords: '1 second', level: 'For you', label: 'Hard notes', how: '' };
+}
+const showCoach = () => {
+  for (const [id, on, name] of [['coach', coaching, 'Coach'], ['voice', voice.on, 'Voice']] as const) { $(id).textContent = `${name} ${on ? 'on' : 'off'}`; $(id).setAttribute('aria-pressed', String(on)); }
+  $('voice').hidden = !coaching;
+};
+$('coach').onclick = () => { coaching = !coaching; keep('coach', coaching ? 'on' : 'off'); coach = new Coach(); voice.stop(); showCoach(); };
+$('voice').onclick = () => { voice.on = !voice.on; keep('voice', voice.on ? 'on' : 'off'); voice.stop(); if (voice.on) voice.say('I will tell you what to change.', performance.now()); showCoach(); };
+showCoach();
+$('sheetClose').onclick = () => $<HTMLDialogElement>('sheet').close();
+$('sheetLines').onclick = (e) => {
+  const b = (e.target as Element).closest<HTMLElement>('[data-i]');
+  if (b) { player.stop(); lesson.jump(+b.dataset.i!); miss = null; $<HTMLDialogElement>('sheet').close(); }
+};
+function openSheet() {
+  const { name, notes, lines } = lesson.song;
+  $('sheetTitle').textContent = name;
+  $('sheetLines').innerHTML = lines.map((from, i) => `<button data-i="${from}"${i === lesson.line.at ? ' aria-current="true"' : ''} aria-label="Line ${i + 1}"><small>${i + 1}</small>${notes.slice(from, lines[i + 1] ?? notes.length).map((n) => `<span class="${n.breath}-ink">${n.holes.join('+')}${arrow(n.breath, 12)}</span>`).join('')}</button>`).join('');
+  $<HTMLDialogElement>('sheet').showModal();
+}
 $('tabSongs').onclick = () => {
   muted = false;
   view = 'song'; choose(lastSong ?? songs.find((s) => s.id === remembered) ?? SONGS[0]); listSongs(); arrange();
@@ -366,11 +416,13 @@ $('hear').onclick = () => {
 $('startBtn').onclick = () => void begin();
 $('recheck').onclick = () => listener.calibrate();
 $('mic').onchange = () => void begin($<HTMLSelectElement>('mic').value);
-$('now').onclick = (e) => { if ((e.target as Element).closest('[data-up]')) startStep(after(lesson.song)!); else if ((e.target as Element).closest('[data-again]')) lesson = new Lesson(lesson.song); };
-$('track').onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-i]'); if (b) { player.stop(); lesson.jump(+b.dataset.i!); miss = null; } };
+$('now').onclick = (e) => { if ((e.target as Element).closest('[data-up]')) startStep(after(lesson.song)!); else if ((e.target as Element).closest('[data-hard]')) startStep(hardNotes()); else if ((e.target as Element).closest('[data-again]')) restart(lesson.song); };
+$('track').onclick = (e) => {
+  if ((e.target as Element).closest('[data-sheet]')) return openSheet();
+  const b = (e.target as Element).closest<HTMLElement>('[data-i]'); if (b) { player.stop(); lesson.jump(+b.dataset.i!); miss = null; } };
 
 const show = (rec: boolean) => {
-  recording = rec; miss = null; endFlow(); player.stop();
+  recording = rec; miss = null; voice.stop(); endFlow(); player.stop();
   if (!rec) recorder.close();
   $('learn').hidden = rec; $('record').hidden = !rec;
 };
@@ -397,6 +449,7 @@ $('save').onclick = async () => {
 const d = new Date();
 const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 recorder = new Recorder(listener, store, today);
+void Model.load().then((m) => { listener.model = m; });
 arrange();
 void progress.load().then(() => { picked = progress.next ?? PATH[0]; });
 void store.load().then(loadOwn);
