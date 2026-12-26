@@ -130,3 +130,4 @@ The model is slightly ahead, mostly because it goes blank less often. Neither li
 - **Whole song view:** press the line number to see every line and jump to one.
 - **Lessons:** Previous and Next buttons.
 - **Coach:** waits a third of a second before it corrects, so sliding past a hole isn't a mistake. It says the same thing in other words the second time, and plays the note after three misses. The app ignores the microphone while it speaks or plays. Tested with computer-made notes, not yet with a real player.
+- **Documentation:** a full [guide](docs/GUIDE.md) was added. Its set-up steps were tried from a fresh download of this project. Building again no longer deletes recordings or songs kept in `release`.

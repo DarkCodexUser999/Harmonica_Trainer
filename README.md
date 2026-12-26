@@ -2,7 +2,7 @@
 
 A practice screen for complete beginners with a 10-hole harmonica in C. It shows your camera on one side, and on the other a harmonica that lights up the holes you are **really** playing, so you can see when you meant hole 1 but hit 2 and 3.
 
-![The practice screen, with the camera off](docs/screen.png)
+![A lesson: hole 5 was played instead of hole 4, and the coach says how to fix it](docs/screen.png)
 
 - **You're playing:** the holes it hears, blow out or breathe in, and a tip when you miss.
 - **Practice:** a path of 18 short lessons, from Beginner 1 to Advanced 6, with **Previous** and **Next** buttons. Your ticks are saved.
@@ -16,18 +16,30 @@ It runs on your own Mac, in Safari. Video and sound are never uploaded, and your
 
 ## Start it
 
-1. Install [Node.js](https://nodejs.org) (version 20 or newer).
-2. Download this project, open Terminal in its folder and run:
-   ```
-   npm install
-   npm run build
-   ```
-3. Copy `release/Harmonica Trainer` wherever you like, such as an external drive. Double-click **Start Harmonica** inside it.
-4. Safari opens. Press the start button and allow the camera and microphone.
+You need a Mac, Safari, a 10-hole harmonica in C, and [Node.js](https://nodejs.org) 20 or newer.
 
-If macOS blocks Start Harmonica the first time, open System Settings > Privacy & Security and choose Open Anyway.
+```
+npm install
+npm run build
+```
 
-Your recordings are saved in a `Recordings` folder next to Start Harmonica. This project ignores them, so they are not added to GitHub.
+Copy `release/Harmonica Trainer` wherever you like, such as an external drive, and double-click **Start Harmonica** inside it.
+
+**New to this? Read the [full guide](docs/GUIDE.md).** It explains every step, every button, [what not to do](docs/GUIDE.md#what-not-to-do) and [how to fix problems](docs/GUIDE.md#when-something-goes-wrong).
+
+## All the documents
+
+| Document | What is in it |
+| --- | --- |
+| [Guide](docs/GUIDE.md) | Set up, how to use each part, what not to do, fixing problems, privacy |
+| [NOTES.md](NOTES.md) | How it was built, what was tested, and where the songs were checked |
+| [MODEL.md](MODEL.md) | How well the listening works, with and without the trained model |
+
+## What is not in this project
+
+- **The trained model.** It was made from private recordings. The app works without it, but misses a few more notes.
+- **Recordings and songs you add.** They stay in your own copy.
+- **Songs under copyright.** Every song here is an old tune that anyone may use.
 
 ## How it works
 
@@ -53,7 +65,13 @@ Hole 2 breathing in and hole 3 blowing out are the same note (G), so sound alone
 
 ```
 npm test        # the detector, lessons, recorder and helper
-npm run check   # plays the whole app in Chrome with a pretend microphone (build first)
+npm run check   # plays the whole app in Chrome with a pretend microphone (build first; set CHROME to your Chrome if it isn't found)
 ```
 
 Results are in [NOTES.md](NOTES.md). How the trained model did, hole by hole, is in [MODEL.md](MODEL.md).
+
+## Changing the code
+
+1. `npm run dev` shows the app while you edit. Recordings, added songs and saved progress need Start Harmonica, so test those with `npm start`.
+2. Run `npm test`, then `npm run build` and `npm run check`.
+3. Don't commit recordings, `model.json`, personal details or songs under copyright.
